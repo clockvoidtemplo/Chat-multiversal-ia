@@ -5,40 +5,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chat Multi-IA</title>
 <style>
-  body{height:100dvh!important}
 :root{--bg:#f6f5f2;--card:#fff;--tx:#1d1d1b;--mut:#77756f;--bd:#e3e1db;--acc:#c96442}
 @media(prefers-color-scheme:dark){:root{--bg:#1b1b19;--card:#262624;--tx:#eeede8;--mut:#98968f;--bd:#3a3a37}}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx);height:100vh;display:flex;flex-direction:column}
-header{padding:10px 14px;border-bottom:1px solid var(--bd);display:flex;gap:8px;align-items:center;background:var(--card)}
-header h1{font-size:16px;margin:0;flex:1}
-button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:7px 12px;border-radius:8px;cursor:pointer}
+html,body{height:100%}
+body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx);height:100dvh;display:flex;flex-direction:column}
+header{padding:8px 10px;border-bottom:1px solid var(--bd);display:flex;gap:6px;align-items:center;background:var(--card);flex-wrap:wrap}
+header h1{font-size:16px;margin:0;flex:1;min-width:110px}
+button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:6px 10px;border-radius:8px;cursor:pointer}
 button.p{background:var(--acc);border-color:var(--acc);color:#fff}
 input,textarea,select{font:inherit;width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
-#chat{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+#chat{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
 .m{max-width:760px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--bd);white-space:pre-wrap;word-wrap:break-word}
 .m b{display:block;font-size:12px;margin-bottom:2px}
 .m.u{align-self:flex-end;background:var(--acc);color:#fff;border-color:var(--acc)}
 .m.err{color:#c0392b}
 #bar{padding:10px;border-top:1px solid var(--bd);background:var(--card);display:flex;gap:8px;align-items:flex-end}
 #bar textarea{resize:none;height:44px}
-#cfg{display:none;padding:14px;background:var(--card);border-bottom:1px solid var(--bd);max-height:60vh;overflow:auto}
+#cfg{display:none;padding:14px;background:var(--card);border-bottom:1px solid var(--bd);max-height:65vh;overflow:auto}
 .ai{border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:8px}
 .ai label{display:flex;gap:6px;align-items:center;font-weight:600;margin-bottom:6px}
 .ai label input{width:auto}
-.row{display:flex;gap:8px}
+.ai input{margin-top:6px}
+.tag{font-weight:400;font-size:12px;color:var(--mut)}
 small{color:var(--mut)}
 </style>
 </head>
 <body>
-<header><h1>🤝 Chat Multi-IA</h1><button onclick="tg()">⚙️ Config</button><button onclick="clr()">Limpar</button></header>
+<header>
+  <h1>🤝 Chat Multi-IA</h1>
+  <button onclick="tg()">⚙️ Config</button>
+  <button onclick="summ()">📌 Resumo final</button>
+  <button onclick="cp()">📋 Copiar</button>
+  <button onclick="clr()">Limpar</button>
+</header>
 <div id="cfg">
-  <p><small>As chaves ficam só no seu navegador (localStorage) e são enviadas apenas para cada provedor.</small></p>
-  <label><b>Objetivo do projeto</b></label>
+  <p><small>As chaves ficam só no seu navegador e são enviadas apenas para cada provedor.</small></p>
+  <b>Objetivo do projeto</b>
   <textarea id="goal" rows="2" placeholder="Ex: Criar o plano de um app de receitas."></textarea>
   <p></p>
-  <div><b>Rodadas por mensagem</b><input id="rounds" type="number" min="1" max="5" value="1"></div>
-  <p></p><div id="ais"></div>
+  <b>Rodadas por mensagem</b>
+  <input id="rounds" type="number" min="1" max="5" value="1">
+  <p></p>
+  <b>Coordenador (faz o resumo final)</b>
+  <select id="coord"></select>
+  <p></p>
+  <div id="ais"></div>
   <button class="p" onclick="save();tg()">Salvar</button>
 </div>
 <div id="chat"></div>
@@ -48,71 +60,44 @@ small{color:var(--mut)}
 </div>
 <script>
 const AIS={
- claude:{n:"Claude",m:"claude-sonnet-5-5"},
- gpt:{n:"ChatGPT",m:"gpt-4o-mini"},
- gemini:{n:"Gemini",m:"gemini-2.0-flash"},
- deepseek:{n:"DeepSeek",m:"deepseek-chat"},
- grok:{n:"Grok",m:"grok-3"}
+ gemini:{n:"Gemini",m:"gemini-flash-latest",r:"Ideias criativas",free:1},
+ groq:{n:"Groq",m:"llama-3.3-70b-versatile",r:"Crítico: aponta falhas e riscos",free:1,u:"https://api.groq.com/openai/v1/chat/completions"},
+ mistral:{n:"Mistral",m:"mistral-small-latest",r:"Revisor: organiza e melhora o texto",free:1,u:"https://api.mistral.ai/v1/chat/completions"},
+ openrouter:{n:"OpenRouter",m:"openrouter/free",r:"Pesquisador: traz exemplos",free:1,u:"https://openrouter.ai/api/v1/chat/completions"},
+ cerebras:{n:"Cerebras",m:"llama3.1-8b",r:"Resumidor",free:1,u:"https://api.cerebras.ai/v1/chat/completions"},
+ gpt:{n:"ChatGPT",m:"gpt-4o-mini",r:"Colaborador",u:"https://api.openai.com/v1/chat/completions"},
+ deepseek:{n:"DeepSeek",m:"deepseek-chat",r:"Colaborador",u:"https://api.deepseek.com/chat/completions"},
+ grok:{n:"Grok",m:"grok-3",r:"Colaborador",u:"https://api.x.ai/v1/chat/completions"},
+ claude:{n:"Claude",m:"claude-sonnet-5-5",r:"Colaborador"}
 };
 let CFG={};
 try{CFG=JSON.parse(localStorage.getItem("cfg")||"{}")}catch(e){}
 let hist=[];
 const $=id=>document.getElementById(id);
+const act=()=>Object.keys(AIS).filter(k=>CFG[k]?.on!==false&&CFG[k]?.key);
 function tg(){const c=$("cfg");c.style.display=c.style.display=="block"?"none":"block"}
 function draw(){
  $("ais").innerHTML=Object.entries(AIS).map(([k,a])=>{const c=CFG[k]||{};
- return `<div class="ai"><label><input type="checkbox" id="on_${k}" ${c.on!==false?"checked":""}>${a.n}</label>
+ return `<div class="ai"><label><input type="checkbox" id="on_${k}" ${c.on!==false?"checked":""}>${a.n} <span class="tag">${a.free?"(grátis)":"(pago)"}</span></label>
  <input id="key_${k}" type="password" placeholder="Chave de API" value="${c.key||""}">
- <input id="mod_${k}" style="margin-top:6px" placeholder="Modelo" value="${c.model||a.m}"></div>`}).join("");
+ <input id="mod_${k}" placeholder="Modelo" value="${c.model||a.m}">
+ <input id="rol_${k}" placeholder="Papel no grupo" value="${(c.role||a.r).replace(/"/g,"&quot;")}"></div>`}).join("");
+ $("coord").innerHTML=Object.entries(AIS).map(([k,a])=>`<option value="${k}" ${CFG.coord==k?"selected":""}>${a.n}</option>`).join("");
  $("goal").value=CFG.goal||"";$("rounds").value=CFG.rounds||1;
 }
 function save(){
- for(const k in AIS)CFG[k]={on:$("on_"+k).checked,key:$("key_"+k).value.trim(),model:$("mod_"+k).value.trim()||AIS[k].m};
- CFG.goal=$("goal").value;CFG.rounds=+$("rounds").value||1;
+ for(const k in AIS)CFG[k]={on:$("on_"+k).checked,key:$("key_"+k).value.trim(),model:$("mod_"+k).value.trim()||AIS[k].m,role:$("rol_"+k).value.trim()||AIS[k].r};
+ CFG.goal=$("goal").value;CFG.rounds=+$("rounds").value||1;CFG.coord=$("coord").value;
  try{localStorage.setItem("cfg",JSON.stringify(CFG))}catch(e){}
 }
 function add(who,txt,cls=""){
  const d=document.createElement("div");d.className="m "+cls;
- d.innerHTML=`<b>${who}</b>`;d.append(document.createTextNode(txt));
+ const b=document.createElement("b");b.textContent=who;d.append(b,document.createTextNode(txt));
  $("chat").append(d);$("chat").scrollTop=1e9;return d;
 }
 function clr(){hist=[];$("chat").innerHTML=""}
-function prompt(k){
- const me=AIS[k].n,others=Object.keys(AIS).filter(x=>x!=k&&CFG[x]?.on!==false&&CFG[x]?.key).map(x=>AIS[x].n).join(", ");
- const sys=`Você é ${me}, participante de um chat em grupo com um humano e outras IAs (${others||"nenhuma"}). Objetivo do projeto: ${CFG.goal||"colaborar no que o humano pedir"}. Colabore: complemente, corrija e construa sobre o que os outros disseram, sem repetir. Seja objetivo. Responda em português, sem prefixar seu nome.`;
- const tr=hist.map(h=>`[${h.who}]: ${h.txt}`).join("\n\n");
- return {sys,user:`Conversa até agora:\n\n${tr}\n\nAgora é sua vez, ${me}.`};
-}
-async function call(k){
- const c=CFG[k],{sys,user}=prompt(k);let r,j;
- if(k=="claude"){
-  r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":c.key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:c.model,max_tokens:1000,system:sys,messages:[{role:"user",content:user}]})});
-  j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);return j.content.map(x=>x.text||"").join("");
- }
- if(k=="gemini"){
-  r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${c.model}:generateContent?key=${c.key}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:[{role:"user",parts:[{text:user}]}]})});
-  j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);return j.candidates[0].content.parts.map(p=>p.text||"").join("");
- }
- const url={gpt:"https://api.openai.com/v1/chat/completions",deepseek:"https://api.deepseek.com/chat/completions",grok:"https://api.x.ai/v1/chat/completions"}[k];
- r=await fetch(url,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+c.key},body:JSON.stringify({model:c.model,messages:[{role:"system",content:sys},{role:"user",content:user}]})});
- j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);return j.choices[0].message.content;
-}
-async function send(){
- const t=$("inp").value.trim();if(!t)return;
- const act=Object.keys(AIS).filter(k=>CFG[k]?.on!==false&&CFG[k]?.key);
- if(!act.length){tg();alert("Adicione ao menos uma chave de API.");return}
- $("inp").value="";$("go").disabled=true;
- hist.push({who:"Humano",txt:t});add("Você",t,"u");
- for(let i=0;i<(CFG.rounds||1);i++)for(const k of act){
-  const d=add(AIS[k].n,"digitando...");
-  try{const a=await call(k);d.lastChild.textContent=a;hist.push({who:AIS[k].n,txt:a})}
-  catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err")}
-  $("chat").scrollTop=1e9;
- }
- $("go").disabled=false;
-}
-draw();
-if(!Object.keys(CFG).length)tg();
-</script>
-</body>
-</html>
+async function cp(){
+ const t=hist.map(h=>`[${h.who}]: ${h.txt}`).join("\n\n");
+ if(!t){alert("Nada para copiar ainda.");return}
+ try{await navigator.clipboard.writeText(t);alert("Conversa copiada! Cole no Claude.")}
+ catch(e){prompt("Copie o texto:
