@@ -100,4 +100,53 @@ async function cp(){
  const t=hist.map(h=>`[${h.who}]: ${h.txt}`).join("\n\n");
  if(!t){alert("Nada para copiar ainda.");return}
  try{await navigator.clipboard.writeText(t);alert("Conversa copiada! Cole no Claude.")}
- catch(e){prompt("Copie o texto:
+ catch(e){prompt("Copie o texto:",t)}
+}
+function mk(k,extra){
+ const c=CFG[k]||{},me=AIS[k].n,role=c.role||AIS[k].r;
+ const others=act().filter(x=>x!=k).map(x=>`${AIS[x].n} (${CFG[x].role||AIS[x].r})`).join("; ");
+ const sys=`Você é ${me}, participante de um chat em grupo com um humano e outras IAs: ${others||"nenhuma"}. Seu papel: ${role}. Objetivo do projeto: ${CFG.goal||"colaborar no que o humano pedir"}. Complemente, corrija e construa sobre o que os outros disseram, sem repetir. Seja objetivo. Responda em português, sem prefixar seu nome.`;
+ const tr=hist.map(h=>`[${h.who}]: ${h.txt}`).join("\n\n");
+ return {sys,user:`Conversa até agora:\n\n${tr}\n\n${extra||"Agora é sua vez, "+me+"."}`};
+}
+function err(j,r){return j?.error?.message||(typeof j?.error=="string"?j.error:"")||j?.message||JSON.stringify(j).slice(0,250)||("HTTP "+r.status)}
+async function call(k,extra){
+ const c=CFG[k],{sys,user}=mk(k,extra);let r,j;
+ if(k=="claude"){
+  r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":c.key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:c.model,max_tokens:1000,system:sys,messages:[{role:"user",content:user}]})});
+  j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(err(j,r));return j.content.map(x=>x.text||"").join("");
+ }
+ if(k=="gemini"){
+  r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${c.model}:generateContent?key=${c.key}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:[{role:"user",parts:[{text:user}]}]})});
+  j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(err(j,r));return j.candidates[0].content.parts.map(p=>p.text||"").join("");
+ }
+ r=await fetch(AIS[k].u,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+c.key},body:JSON.stringify({model:c.model,messages:[{role:"system",content:sys},{role:"user",content:user}]})});
+ j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(err(j,r));return j.choices[0].message.content;
+}
+async function run(list,extra,rounds){
+ $("go").disabled=true;
+ for(let i=0;i<rounds;i++)for(const k of list){
+  const d=add(AIS[k].n,"digitando...");
+  try{const a=await call(k,extra);d.lastChild.textContent=a;hist.push({who:AIS[k].n,txt:a})}
+  catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err")}
+  $("chat").scrollTop=1e9;
+ }
+ $("go").disabled=false;
+}
+async function send(){
+ const t=$("inp").value.trim();if(!t)return;
+ if(!act().length){tg();alert("Adicione ao menos uma chave de API.");return}
+ $("inp").value="";hist.push({who:"Humano",txt:t});add("Você",t,"u");
+ await run(act(),null,CFG.rounds||1);
+}
+async function summ(){
+ if(!hist.length){alert("Converse um pouco antes.");return}
+ let k=CFG.coord;if(!act().includes(k))k=act()[0];
+ if(!k){tg();alert("Adicione uma chave de API.");return}
+ await run([k],"Você é o coordenador. Leia tudo, corrija erros e entregue o RESUMO FINAL do projeto em tópicos curtos, com os próximos passos.",1);
+}
+draw();
+if(!Object.keys(CFG).length)tg();
+</script>
+</body>
+</html>
