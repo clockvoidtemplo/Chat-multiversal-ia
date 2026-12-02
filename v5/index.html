@@ -300,6 +300,69 @@ async function mkGame(improve){
 build();draw();drawH();
 if(window.__custom)$("lst").textContent="⚠️ Você está usando um app lançado por você. Para voltar ao original, use Restaurar original.";
 if(!Object.keys(CFG).length)tg();
+</script><script>
+(function(){
+var nav=document.querySelector("nav"),main=document.querySelector("main");
+var b=document.createElement("button");b.textContent="🛠️ Dev";
+b.onclick=function(){show("dev",b);fillDev()};nav.appendChild(b);
+var s=document.createElement("section");s.id="t_dev";s.className="tab";
+s.innerHTML='<div class="tool"><b>Chat de código (as IAs só falam de código)</b>'
++'<div class="row"><select id="dai" style="flex:1"></select><select id="dmode" style="flex:1"><option value="gd">GDScript (Godot 4)</option><option value="html">HTML/JS (jogo web)</option><option value="fix">Corrigir meu código</option></select></div>'
++'<textarea id="dtask" style="height:70px;font-family:inherit" placeholder="Ex: personagem 2D que pula e coleta moedas"></textarea>'
++'<div class="row"><button class="p" id="dgo">✨ Gerar</button><button id="drev">🔍 Revisar com outra IA</button></div>'
++'<small id="dst"></small>'
++'<textarea id="dout" placeholder="O código aparece aqui. Pode editar."></textarea>'
++'<div class="row"><button id="drun">▶ Rodar (HTML)</button><button id="ddl">⬇️ Baixar</button><button id="dcp">📋 Copiar</button></div>'
++'<b>🎮 Testar jogo do Godot (exportação Web)</b>'
++'<input id="gurl" placeholder="Link do jogo exportado (https://...)">'
++'<button id="gload">Carregar jogo</button></div>'
++'<iframe id="dfr" sandbox="allow-scripts"></iframe>';
+main.appendChild(s);
+var $d=function(i){return document.getElementById(i)};
+window.fillDev=function(){$d("dai").innerHTML=act().map(function(k){return '<option value="'+k+'">'+esc(AIS[k].n)+'</option>'}).join("")||"<option value=''>Sem IA com chave</option>"};
+var SYS={
+gd:"Você é especialista em Godot 4 e GDScript (sintaxe do Godot 4: @export, @onready, signal.connect, CharacterBody2D). Responda só com o código GDScript em um bloco de código e, depois, em até 3 linhas, em qual tipo de nó anexar o script.",
+html:"Você cria mini-jogos em um único arquivo HTML com CSS e JavaScript embutidos, sem bibliotecas externas, com controles por toque. Responda só com o código em um bloco de código e, depois, em até 3 linhas, como jogar.",
+fix:"Você revisa e corrige código. Liste em até 5 linhas os erros que achou e entregue a versão corrigida completa em um bloco de código."};
+var PRE="Você só trabalha com código e testes de jogo. Se o pedido não for sobre isso, recuse em uma frase. ";
+function split(a){var m=a.match(new RegExp(F+"[a-zA-Z]*\\s*([\\s\\S]*?)"+F));return {code:m?m[1].trim():"",note:a.replace(new RegExp(F+"[\\s\\S]*?"+F),"").trim()}}
+async function go(k,sys,user){
+ $d("dst").textContent="Trabalhando...";
+ try{var r=split(await raw(k,PRE+sys,user));
+  if(r.code)$d("dout").value=r.code;
+  $d("dst").textContent=r.note||"Pronto!";
+ }catch(e){$d("dst").textContent="Erro: "+e.message}
+}
+$d("dgo").onclick=function(){
+ var k=$d("dai").value,t=$d("dtask").value.trim(),m=$d("dmode").value,old=$d("dout").value.trim();
+ if(!k){alert("Adicione uma chave de API e salve.");return}
+ if(!t){alert("Descreva o que quer.");return}
+ go(k,SYS[m],(m=="fix"||old)&&old?"Código atual:\n"+old+"\n\nPedido: "+t:"Pedido: "+t);
+};
+$d("drev").onclick=function(){
+ var c=$d("dout").value.trim();if(!c){alert("Gere ou cole um código antes.");return}
+ var L=act(),cur=$d("dai").value,k=L.filter(function(x){return x!=cur})[0]||cur;
+ if(!k){alert("Adicione uma chave de API.");return}
+ go(k,SYS.fix,"Você é o testador. Procure erros, casos que quebram o jogo e melhorias. Código:\n"+c);
+};
+$d("drun").onclick=function(){
+ if($d("dmode").value=="gd"){alert("GDScript não roda aqui. Baixe e use no Godot.");return}
+ var f=$d("dfr");f.setAttribute("sandbox","allow-scripts");f.removeAttribute("src");f.srcdoc=$d("dout").value;
+};
+$d("ddl").onclick=function(){
+ var c=$d("dout").value;if(!c){alert("Nada para baixar.");return}
+ var m=$d("dmode").value,n=m=="gd"?"script.gd":m=="html"?"jogo.html":"codigo.txt";
+ var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([c],{type:"text/plain"}));a.download=n;a.click();
+};
+$d("dcp").onclick=async function(){
+ var c=$d("dout").value;if(!c)return;
+ try{await navigator.clipboard.writeText(c);alert("Copiado!")}catch(e){prompt("Copie:",c)}
+};
+$d("gload").onclick=function(){
+ var u=$d("gurl").value.trim();if(!/^https:\/\//.test(u)){alert("Cole um link que comece com https://");return}
+ var f=$d("dfr");f.removeAttribute("srcdoc");f.setAttribute("sandbox","allow-scripts allow-same-origin allow-pointer-lock allow-popups");f.setAttribute("allow","fullscreen");f.src=u;
+};
+})();
 </script>
 </body>
 </html>
