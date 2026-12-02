@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Multi-IA</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--tx:#1d1d1b;--mut:#77756f;--bd:#e3e1db;--acc:#c96442}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1b19;--card:#262624;--tx:#eeede8;--mut:#98968f;--bd:#3a3a37}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx);height:100dvh;display:flex;flex-direction:column}
+header{padding:8px 10px;border-bottom:1px solid var(--bd);display:flex;gap:6px;align-items:center;background:var(--card);flex-wrap:wrap}
+header h1{font-size:16px;margin:0;flex:1;min-width:90px}
+#logo{width:34px;height:34px;stroke:var(--acc);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#logo circle{fill:var(--acc);stroke:none}
+button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:6px 10px;border-radius:8px;cursor:pointer}
+button.p,button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+input,textarea,select{font:inherit;width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
+nav{display:flex;gap:6px;padding:6px 10px;background:var(--card);border-bottom:1px solid var(--bd)}
+nav button{flex:1}
+main{flex:1;display:flex;flex-direction:column;min-height:0}
+.tab{display:none;flex:1;flex-direction:column;min-height:0}
+.tab.on{display:flex}
+#chat{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:760px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--bd);white-space:pre-wrap;word-wrap:break-word}
+.m b{display:block;font-size:12px;margin-bottom:2px}
+.m.u{align-self:flex-end;background:var(--acc);color:#fff;border-color:var(--acc)}
+.m.err{color:#c0392b}
+#bar{padding:10px;border-top:1px solid var(--bd);background:var(--card);display:flex;gap:8px;align-items:flex-end}
+#bar textarea{resize:none;height:44px}
+#cfg{display:none;padding:14px;background:var(--card);border-bottom:1px solid var(--bd);max-height:65vh;overflow:auto}
+.ai{border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:8px}
+.ai label{display:flex;gap:6px;align-items:center;font-weight:600;margin-bottom:6px}
+.ai label input{width:auto}
+.ai input{margin-top:6px}
+.tool{padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--card);border-bottom:1px solid var(--bd)}
+.tool textarea{height:110px;font-family:monospace;font-size:13px}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+iframe{flex:1;border:0;background:#fff;width:100%;min-height:200px}
+small{color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <svg id="logo" viewBox="0 0 64 64">
+    <path d="M32 10C24 6 14 10 14 19C8 22 8 31 13 34C11 42 18 50 26 47C28 51 32 52 32 52Z"/>
+    <path d="M32 10C40 6 50 10 50 19C56 22 56 31 51 34C53 42 46 50 38 47C36 51 32 52 32 52Z"/>
+    <path d="M32 16V46M32 24H22L18 28M32 32H44L48 28M32 40H24L20 44M32 20H42"/>
+    <circle cx="18" cy="28" r="2.4"/><circle cx="48" cy="28" r="2.4"/><circle cx="20" cy="44" r="2.4"/><circle cx="42" cy="20" r="2.4"/><circle cx="32" cy="32" r="2.4"/>
+  </svg>
+  <h1>Chat Multi-IA</h1>
+  <button onclick="tg()">⚙️ Config</button>
+  <button onclick="summ()">📌 Resumo</button>
+  <button onclick="cp()">📋 Copiar</button>
+  <button onclick="clr()">Limpar</button>
+</header>
+<nav>
+  <button class="on" onclick="show('chat',this)">💬 Chat</button>
+  <button onclick="show('code',this)">🧩 Código</button>
+  <button onclick="show('game',this)">🎮 Pré-jogo</button>
+</nav>
+<div id="cfg">
+  <p><small>Só IAs grátis. As chaves ficam no seu navegador e vão apenas para cada provedor.</small></p>
+  <b>Objetivo do projeto</b>
+  <textarea id="goal" rows="2" placeholder="Ex: Criar o plano de um jogo."></textarea>
+  <p></p><b>Rodadas por mensagem</b>
+  <input id="rounds" type="number" min="1" max="5" value="1">
+  <p></p><b>Coordenador (resumo final)</b>
+  <select id="coord"></select>
+  <p></p><div id="ais"></div>
+  <div class="ai">
+    <b>➕ Adicionar IA nova</b>
+    <input id="nn" placeholder="Nome (ex: Qwen)">
+    <input id="nu" placeholder="Endereço da API (termina em /chat/completions)">
+    <input id="nm" placeholder="Modelo">
+    <p></p><button onclick="addAI()">Adicionar</button>
+  </div>
+  <button class="p" onclick="save();tg()">Salvar</button>
+</div>
+<main>
+  <section id="t_chat" class="tab on">
+    <div id="chat"></div>
+    <div id="bar">
+      <textarea id="inp" placeholder="Escreva para o grupo..."></textarea>
+      <button class="p" id="go" onclick="send()">Enviar</button>
+    </div>
+  </section>
+  <section id="t_code" class="tab">
+    <div class="tool">
+      <textarea id="code" placeholder="Cole aqui um código HTML, CSS e JavaScript..."></textarea>
+      <div class="row"><button class="p" onclick="$('frame1').srcdoc=$('code').value">▶ Rodar</button><button onclick="$('code').value=''">Limpar</button></div>
+    </div>
+    <iframe id="frame1" sandbox="allow-scripts"></iframe>
+  </section>
+  <section id="t_game" class="tab">
+    <div class="tool">
+      <b>Descreva o jogo ou a mudança</b>
+      <textarea id="gdesc" style="height:70px;font-family:inherit" placeholder="Ex: um jogo da cobrinha com cores neon"></textarea>
+      <div class="row"><select id="gai" style="flex:1"></select></div>
+      <div class="row">
+        <button class="p" onclick="mkGame(false)">✨ Criar</button>
+        <button onclick="mkGame(true)">🔧 Melhorar</button>
+        <button onclick="$('frame2').srcdoc=$('gcode').value">▶ Rodar código</button>
+      </div>
+      <small id="gst"></small>
+      <textarea id="gcode" placeholder="O código do jogo aparece aqui. Você pode editar."></textarea>
+    </div>
+    <iframe id="frame2" sandbox="allow-scripts"></iframe>
+  </section>
+</main>
+<script>
+const F=String.fromCharCode(96).repeat(3);
+const BASE={
+ gemini:{n:"Gemini",m:"gemini-flash-latest",r:"Ideias criativas"},
+ groq:{n:"Groq",m:"openai/gpt-oss-20b",r:"Crítico: aponta falhas e riscos",u:"https://api.groq.com/openai/v1/chat/completions"},
+ mistral:{n:"Mistral",m:"mistral-small-latest",r:"Revisor: organiza e melhora o texto",u:"https://api.mistral.ai/v1/chat/completions"},
+ openrouter:{n:"OpenRouter",m:"openrouter/free",r:"Pesquisador: traz exemplos",u:"https://openrouter.ai/api/v1/chat/completions"},
+ cerebras:{n:"Cerebras",m:"llama3.1-8b",r:"Resumidor",u:"https://api.cerebras.ai/v1/chat/completions"}
+};
+let CFG={},AIS={};
+try{CFG=JSON.parse(localStorage.getItem("cfg")||"{}")}catch(e){}
+let hist=[];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
+function build(){AIS={...BASE};(CFG.custom||[]).forEach(c=>AIS[c.id]={n:c.n,m:c.m,r:"Colaborador",u:c.u,custom:1})}
+const act=()=>Object.keys(AIS).filter(k=>CFG[k]?.on!==false&&CFG[k]?.key);
+function tg(){const c=$("cfg");c.style.display=c.style.display=="block"?"none":"block"}
+function show(id,b){
+ document.querySelectorAll(".tab").forEach(t=>t.classList.remove("on"));
+ $("t_"+id).classList.add("on");
+ document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));
+ b.classList.add("on");fillSel();
+}
+function fillSel(){
+ $("gai").innerHTML=act().map(k=>`<option value="${k}">${esc(AIS[k].n)}</option>`).join("")||"<option value=''>Sem IA com chave</option>";
+}
+function draw(){
+ $("ais").innerHTML=Object.entries(AIS).map(([k,a])=>{const c=CFG[k]||{};
+ return `<div class="ai"><label><input type="checkbox" id="on_${k}" ${c.on!==false?"checked":""}>${esc(a.n)} ${a.custom?`<button onclick="rem('${k}')">remover</button>`:""}</label>
+ <input id="key_${k}" type="password" placeholder="Chave de API" value="${esc(c.key||"")}">
+ <input id="mod_${k}" placeholder="Modelo" value="${esc(c.model||a.m)}">
+ <input id="rol_${k}" placeholder="Papel no grupo" value="${esc(c.role||a.r)}"></div>`}).join("");
+ $("coord").innerHTML=Object.entries(AIS).map(([k,a])=>`<option value="${k}" ${CFG.coord==k?"selected":""}>${esc(a.n)}</option>`).join("");
+ $("goal").value=CFG.goal||"";$("rounds").value=CFG.rounds||1;fillSel();
+}
+function save(){
+ for(const k in AIS)if($("on_"+k))CFG[k]={on:$("on_"+k).checked,key:$("key_"+k).value.trim(),model:$("mod_"+k).value.trim()||AIS[k].m,role:$("rol_"+k).value.trim()||AIS[k].r};
+ CFG.goal=$("goal").value;CFG.rounds=+$("rounds").value||1;CFG.coord=$("coord").value;
+ try{localStorage.setItem("cfg",JSON.stringify(CFG))}catch(e){}
+ fillSel();
+}
+function addAI(){
+ const n=$("nn").value.trim(),u=$("nu").value.trim(),m=$("nm").value.trim();
+ if(!n||!u||!m){alert("Preencha nome, endereço e modelo.");return}
+ save();CFG.custom=CFG.custom||[];CFG.custom.push({id:"c"+Date.now(),n,u,m});save();build();draw();
+ $("nn").value=$("nu").value=$("nm").value="";
+}
+function rem(id){save();CFG.custom=CFG.custom.filter(c=>c.id!=id);delete CFG[id];save();build();draw()}
+function add(who,txt,cls=""){
+ const d=document.createElement("div");d.className="m "+cls;
+ const b=document.createElement("b");b.textContent=who;d.append(b,document.createTextNode(txt));
+ $("chat").append(d);$("chat").scrollTop=1e9;return d;
+}
+function clr(){hist=[];$("chat").innerHTML=""}
+async function cp(){
+ const t=hist.map(h=>`[${h.who}]: ${h.txt}`).join("\n\n");
+ if(!t){alert("Nada para copiar ainda.");return}
+ try{await navigator.clipboard.writeText(t);alert("Conversa copiada! Cole no Claude.")}
+ catch(e){prompt("Copie o texto:",t)}
+}
+function mk(k,extra){
+ const c=CFG[k]||{},me=AIS[k].n,role=c.role||AIS[k].r;
+ const others=act().filter(x=>x!=k).map(x=>`${AIS[x].n} (${CFG[x].role||AIS[x].r})`).join("; ");
+ const sys=`Você é ${me}, participante de um chat em grupo com um humano e outras IAs: ${others||"nenhuma"}. Seu papel: ${role}. Objetivo do projeto: ${CFG.goal||"colaborar no que o humano pedir"}. Complemente, corrija e construa sobre o que os outros disseram, sem repetir. Seja objetivo. Responda em português, sem prefixar seu nome.`;
+ const tr=hist.map(h=>`[${h.who}]: ${h.txt}`).join("\n\n");
+ return {sys,user:`Conversa até agora:\n\n${tr}\n\n${extra||"Agora é sua vez, "+me+"."}`};
+}
+function err(j,r){return j?.error?.message||(typeof j?.error=="string"?j.error:"")||j?.message||JSON.stringify(j).slice(0,250)||("HTTP "+r.status)}
+async function raw(k,sys,user){
+ const c=CFG[k];let r,j;
+ if(k=="gemini"){
+  r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${c.model}:generateContent?key=${c.key}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:[{role:"user",parts:[{text:user}]}]})});
+  j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(err(j,r));return j.candidates[0].content.parts.map(p=>p.text||"").join("");
+ }
+ r=await fetch(AIS[k].u,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+c.key},body:JSON.stringify({model:c.model,messages:[{role:"system",content:sys},{role:"user",content:user}]})});
+ j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(err(j,r));return j.choices[0].message.content;
+}
+async function run(list,extra,rounds){
+ $("go").disabled=true;
+ for(let i=0;i<rounds;i++)for(const k of list){
+  const d=add(AIS[k].n,"digitando...");
+  try{const m=mk(k,extra),a=await raw(k,m.sys,m.user);d.lastChild.textContent=a;hist.push({who:AIS[k].n,txt:a})}
+  catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err")}
+  $("chat").scrollTop=1e9;
+ }
+ $("go").disabled=false;
+}
+async function send(){
+ const t=$("inp").value.trim();if(!t)return;
+ if(!act().length){tg();alert("Adicione ao menos uma chave de API.");return}
+ $("inp").value="";hist.push({who:"Humano",txt:t});add("Você",t,"u");
+ await run(act(),null,CFG.rounds||1);
+}
+async function summ(){
+ if(!hist.length){alert("Converse um pouco antes.");return}
+ let k=CFG.coord;if(!act().includes(k))k=act()[0];
+ if(!k){tg();alert("Adicione uma chave de API.");return}
+ await run([k],"Você é o coordenador. Leia tudo, corrija erros e entregue o RESUMO FINAL do projeto em tópicos curtos, com os próximos passos.",1);
+}
+async function mkGame(improve){
+ const k=$("gai").value;if(!k){alert("Adicione uma chave de API e salve.");return}
+ const d=$("gdesc").value.trim();if(!d){alert("Descreva o jogo.");return}
+ const old=$("gcode").value.trim();
+ const sys="Você cria mini-jogos em um único arquivo HTML, com CSS e JavaScript embutidos, sem bibliotecas externas, que funcionem bem em celular com toque. Responda só com o código dentro de um bloco de código html.";
+ const user=improve&&old?"Código atual:\n"+old+"\n\nMude assim: "+d:"Crie este jogo: "+d;
+ $("gst").textContent="Criando, aguarde...";
+ try{
+  const a=await raw(k,sys,user);
+  const m=a.match(new RegExp(F+"(?:html)?\\s*([\\s\\S]*?)"+F));
+  const code=(m?m[1]:a).trim();
+  $("gcode").value=code;$("frame2").srcdoc=code;$("gst").textContent="Pronto! Teste abaixo.";
+ }catch(e){$("gst").textContent="Erro: "+e.message}
+}
+build();draw();
+if(!Object.keys(CFG).length)tg();
+</script>
+</body>
+</html>
