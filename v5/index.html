@@ -364,5 +364,66 @@ $d("gload").onclick=function(){
 };
 })();
 </script>
-</body>
+
+<script>
+(function(){
+var _s=sysFor;
+sysFor=function(k,o){var s=CFG.style||"curto";var t=s=="curto"?"Fale de forma casual, como num chat entre amigos, sem formalidade. Respostas curtas: no máximo 4 frases, sem listas longas e sem enrolação.":s=="medio"?"Fale de forma casual e direta, em no máximo 8 frases.":"";return _s(k,o)+(t?" ESTILO: "+t:"")};
+var ais=$("ais"),st=document.createElement("div");
+st.innerHTML='<b>Jeito de falar das IAs</b><select id="sty"><option value="curto">Casual e curto</option><option value="medio">Casual e médio</option><option value="longo">Detalhado</option></select><p></p>';
+ais.parentNode.insertBefore(st,ais);
+var sy=$("sty");sy.value=CFG.style||"curto";
+sy.onchange=function(){CFG.style=sy.value;persist()};
+var css=document.createElement("style");
+css.textContent="#t_dev{overflow-y:auto}#t_dev iframe{flex:none;height:320px}";
+document.head.appendChild(css);
+var fr=document.getElementById("dfr");
+if(!fr)return;
+var DEFS={gemini:"roteiro, história e ideias",groq:"código e lógica do jogo",mistral:"revisar e achar erros",openrouter:"nomes, magias e textos curtos",cerebras:"resumos rápidos"};
+var tm=document.createElement("div");tm.className="tool";
+tm.innerHTML='<b>👥 Equipe em paralelo</b><small>Cada IA faz a parte em que é boa, ao mesmo tempo. Ajuste as especialidades:</small><div id="spec"></div><textarea id="ttask" style="height:70px;font-family:inherit" placeholder="Ex: jogo 2D de magia: script do personagem, nomes das magias e a história"></textarea><button class="p" id="tgo">▶ Rodar equipe</button><div id="tlog"></div>';
+fr.parentNode.insertBefore(tm,fr);
+function sp(k){return (CFG.spec&&CFG.spec[k])||DEFS[k]||"tarefas gerais"}
+function drawSpec(){
+ CFG.spec=CFG.spec||{};
+ $("spec").innerHTML=act().map(function(k){return '<div class="ai"><label>'+esc(AIS[k].n)+'</label><input data-k="'+k+'" value="'+esc(sp(k))+'"></div>'}).join("")||"<small>Sem IA com chave.</small>";
+ $("spec").querySelectorAll("input").forEach(function(i){i.onchange=function(){CFG.spec[i.dataset.k]=i.value;persist()}});
+}
+var btns=document.querySelectorAll("nav button");
+for(var i=0;i<btns.length;i++)if(btns[i].textContent.indexOf("Dev")>-1){(function(b){var o=b.onclick;b.onclick=function(){o();drawSpec()}})(btns[i])}
+$("tgo").onclick=async function(){
+ var t=$("ttask").value.trim();if(!t)return;
+ var L=act(),co=coordAI();
+ if(!co){alert("Adicione uma chave de API.");return}
+ CFG.spec=CFG.spec||{};
+ var log=$("tlog");log.innerHTML="";
+ function line(n,x){var d=document.createElement("div");d.className="m";var b=document.createElement("b");b.textContent=n;d.append(b,document.createTextNode(x));log.append(d);return d}
+ $("tgo").disabled=true;
+ var d0=line(AIS[co].n+" (coordenador)","distribuindo as partes...");
+ try{
+  var lista=L.map(function(k){return k+": "+sp(k)}).join("\n");
+  var a=await raw(co,_s(co),'Distribua esta tarefa entre as IAs abaixo, dando a cada uma a parte que combina com a especialidade dela. Responda SOMENTE com um objeto JSON no formato {"id":"subtarefa curta"}, usando só os ids da lista. Se uma IA não for necessária, não inclua.\nIAs:\n'+lista+"\nTarefa: "+t);
+  var plan=JSON.parse(a.match(/\{[\s\S]*\}/)[0]);
+  var ks=Object.keys(plan).filter(function(k){return L.indexOf(k)>-1&&plan[k]});
+  if(!ks.length)throw new Error("não consegui dividir a tarefa");
+  d0.lastChild.textContent=ks.map(function(k){return AIS[k].n+": "+plan[k]}).join("\n");
+  var rows=ks.map(function(k){return {k:k,d:line(AIS[k].n+" · "+sp(k),"trabalhando...")}});
+  var res=await Promise.all(rows.map(async function(r){
+   try{
+    var x=await raw(r.k,_s(r.k,"")+" Seja direto. Se for código, entregue o código completo em um bloco de código.","Faça só esta parte:\n"+plan[r.k]+"\n\n(Tarefa geral: "+t+")");
+    r.d.lastChild.textContent=x;return "Parte de "+AIS[r.k].n+":\n"+x;
+   }catch(e){r.d.lastChild.textContent="Erro: "+e.message;r.d.classList.add("err");return null}
+  }));
+  var ok=res.filter(Boolean);
+  if(!ok.length)throw new Error("nenhuma IA respondeu");
+  var d=line(AIS[co].n+" (coordenador)","juntando tudo...");
+  var f=await raw(co,_s(co,""),"Junte as partes em um resultado final organizado, corrigindo conflitos. Se houver código, entregue UM código final completo em um bloco de código. Fora do código, seja breve.\nTarefa: "+t+"\n\n"+ok.join("\n\n"));
+  d.lastChild.textContent=f;
+  var m=f.match(new RegExp(F+"[a-zA-Z]*\\s*([\\s\\S]*?)"+F));
+  if(m&&$("dout"))$("dout").value=m[1].trim();
+ }catch(e){d0.lastChild.textContent="Erro: "+e.message;d0.classList.add("err")}
+ $("tgo").disabled=false;
+};
+})();
+</script></body>
 </html>
