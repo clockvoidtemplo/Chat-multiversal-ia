@@ -425,5 +425,129 @@ $("tgo").onclick=async function(){
  $("tgo").disabled=false;
 };
 })();
+</script>
+<script>
+(function(){
+var _m=sysFor;
+sysFor=function(k,o){
+ var s=_m(k,o);if(CFG.usemem===false)return s;
+ var M=CFG.mem||[];
+ var ex=M.filter(function(i){return i.k=="existente"}).slice(-8),cr=M.filter(function(i){return i.k!="existente"}).slice(-6);
+ var f=function(l,i){return "- ["+l+"] "+i.t+": "+String(i.c).replace(/\s+/g," ").slice(0,250)};
+ var m=ex.map(function(i){return f("já existe",i)}).concat(cr.map(function(i){return f("já criado",i)})).join("\n");
+ return m?s+" MEMÓRIA DO PROJETO (use e não contradiga):\n"+m.slice(0,3500):s;
+};
+function codeOf(t){var m=t.match(new RegExp(F+"[a-zA-Z]*\\s*([\\s\\S]*?)"+F));return m?m[1].trim():""}
+async function arquivar(text,hint){
+ var co=coordAI();if(!co){alert("Adicione uma chave de API.");return false}
+ var t=hint||"Item",r="";
+ try{
+  var a=await raw(co,sysFor(co,""),'Você é o Arquivista do projeto. Leia o material e responda SOMENTE com JSON {"titulo":"até 6 palavras","resumo":"até 3 frases"}.\n\n'+text.slice(0,6000));
+  var j=JSON.parse(a.match(/\{[\s\S]*\}/)[0]);t=j.titulo||t;r=j.resumo||"";
+ }catch(e){}
+ CFG.mem=CFG.mem||[];
+ CFG.mem.push({id:"m"+Date.now(),t:t,k:"criado",c:(r?r+"\n\n":"")+text});
+ persist();return true;
+}
+var nav=document.querySelector("nav"),main=document.querySelector("main");
+var b=document.createElement("button");b.textContent="🗄️ Memória";
+b.onclick=function(){show("mem",b);drawMem()};nav.appendChild(b);
+var s=document.createElement("section");s.id="t_mem";s.className="tab";
+s.innerHTML='<div class="pad"><b>🗄️ Memória do projeto</b><br><small>Tudo o que as IAs criam e as coisas que já existem ficam aqui. As IAs leem isso e não contradizem.</small><p></p>'
++'<label class="row" style="align-items:center"><input type="checkbox" id="mus" style="width:auto"> Usar a memória nas IAs</label><p></p>'
++'<div class="ai"><b>➕ Novo item</b><input id="mt" placeholder="Título"><select id="mk"><option value="existente">Já existe (referência)</option><option value="criado">Criado pelas IAs</option></select><textarea id="mc" rows="4" placeholder="Conteúdo: regras, nomes, personagens, código..."></textarea><p></p><button class="p" id="msv">Guardar</button></div>'
++'<div class="row"><select id="mf" style="flex:1"><option value="">Tudo</option><option value="existente">Já existe</option><option value="criado">Criado</option></select><button id="mar">🗂️ Arquivista: guardar o código da aba Dev</button><button id="mdl">⬇️ Baixar tudo</button></div><small id="mst"></small><p></p><div id="mlist"></div></div>';
+main.appendChild(s);
+function drawMem(){
+ $("mus").checked=CFG.usemem!==false;
+ var f=$("mf").value,M=(CFG.mem||[]).filter(function(i){return !f||i.k==f}).slice().reverse();
+ $("mlist").innerHTML=M.map(function(i){return '<div class="ai"><b>'+esc(i.t)+'</b> <small>'+(i.k=="existente"?"já existe":"criado")+'</small><div style="white-space:pre-wrap;max-height:140px;overflow:auto;font-size:13px;margin:6px 0">'+esc(i.c)+'</div><div class="row"><button data-a="cp" data-i="'+i.id+'">📋 Copiar</button><button data-a="dev" data-i="'+i.id+'">🛠️ Pra Dev</button><button data-a="del" data-i="'+i.id+'">🗑️</button></div></div>'}).join("")||"<small>Nada guardado ainda.</small>";
+}
+$("mus").onchange=function(){CFG.usemem=$("mus").checked;persist()};
+$("mf").onchange=drawMem;
+$("msv").onclick=function(){
+ var t=$("mt").value.trim(),c=$("mc").value.trim();
+ if(!t||!c){alert("Preencha título e conteúdo.");return}
+ CFG.mem=CFG.mem||[];CFG.mem.push({id:"m"+Date.now(),t:t,k:$("mk").value,c:c});persist();
+ $("mt").value=$("mc").value="";drawMem();
+};
+$("mar").onclick=async function(){
+ var x=$("dout")?$("dout").value.trim():"";
+ if(!x){alert("A aba Dev está vazia.");return}
+ $("mst").textContent="Arquivista trabalhando...";
+ var ok=await arquivar(x,"Código da aba Dev");
+ $("mst").textContent=ok?"Guardado!":"";drawMem();
+};
+$("mdl").onclick=function(){
+ var t=(CFG.mem||[]).map(function(i){return "## "+i.t+" ("+i.k+")\n"+i.c}).join("\n\n----\n\n");
+ if(!t){alert("Nada para baixar.");return}
+ var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/plain"}));a.download="memoria-do-projeto.txt";a.click();
+};
+$("mlist").onclick=async function(e){
+ var t=e.target;if(!t.dataset.a)return;
+ var M=CFG.mem||[],it=M.filter(function(x){return x.id==t.dataset.i})[0];if(!it)return;
+ if(t.dataset.a=="del"){if(confirm("Apagar este item?")){CFG.mem=M.filter(function(x){return x!=it});persist();drawMem()}}
+ else if(t.dataset.a=="cp"){try{await navigator.clipboard.writeText(it.c);alert("Copiado!")}catch(x){prompt("Copie:",it.c)}}
+ else{var o=$("dout");if(o){o.value=it.c;alert("Enviado para a aba Dev.")}}
+};
+var fr=document.getElementById("dfr");
+if(!fr)return;
+var R=[["rot","📖 Roteirista"],["lvl","🗺️ Designer de níveis"],["dev","💻 Programador 3D"],["tst","🧪 Testador"]];
+var P=document.createElement("div");P.className="tool";
+P.innerHTML='<b>🎲 Fábrica 3D (agentes)</b><small>Roteirista e Designer trabalham juntos. Depois o Programador 3D faz o código, o Testador revisa e o Arquivista guarda na Memória. Escolha a IA de cada agente:</small><div id="fag"></div><select id="ftype"><option value="godot">Godot 4 (3D)</option><option value="web">Web (three.js)</option></select><textarea id="fidea" style="height:70px;font-family:inherit" placeholder="Ex: jogo 3D de magia, um mago numa ilha com monstros"></textarea><div class="row"><button class="p" id="fgo">▶ Criar jogo 3D</button><button id="ftest">▶ Testar 3D web</button><button id="fsave">🗂️ Guardar código na Memória</button></div><div id="flog"></div>';
+fr.parentNode.insertBefore(P,fr);
+function drawAg(){
+ CFG.ag=CFG.ag||{};var L=act();
+ $("fag").innerHTML=R.map(function(r,i){var cur=CFG.ag[r[0]]||L[i%L.length];return '<div class="ai"><label>'+r[1]+'</label><select data-r="'+r[0]+'">'+L.map(function(k){return '<option value="'+k+'"'+(k==cur?' selected':'')+'>'+esc(AIS[k].n)+'</option>'}).join("")+'</select></div>'}).join("");
+ [].forEach.call($("fag").querySelectorAll("select"),function(x){x.onchange=function(){CFG.ag[x.dataset.r]=x.value;persist()}});
+}
+var btns=document.querySelectorAll("nav button");
+for(var i=0;i<btns.length;i++)if(btns[i].textContent.indexOf("Dev")>-1){(function(bt){var o=bt.onclick;bt.onclick=function(){o();drawAg()}})(btns[i])}
+var DEVSYS={
+godot:"Você é programador especialista em Godot 4 (GDScript) em 3D. Entregue UM script completo em um bloco de código, que será anexado a um Node3D vazio e monta tudo por código em _ready(): chão (StaticBody3D com MeshInstance3D e CollisionShape3D), luz (DirectionalLight3D), câmera (Camera3D) e jogador (CharacterBody3D com movimento por Input.get_vector e move_and_slide, gravidade e pulo), mais os objetos do design. Use a sintaxe do Godot 4. Depois do bloco, em até 3 linhas, diga como usar.",
+web:"Você é programador de jogos 3D para web. Entregue UM arquivo HTML completo em um bloco de código, usando three.js r128 de https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js, com controles por toque (joystick virtual e botão de pulo) e também teclado, câmera em terceira pessoa, chão, luz, jogador e os objetos do design. Depois do bloco, em até 3 linhas, diga como jogar."};
+$("ftest").onclick=function(){
+ if($("ftype").value!="web"){alert("O jogo do Godot roda no Godot. Baixe o código e use lá.");return}
+ var c=$("dout").value.trim();if(!c){alert("Gere um jogo antes.");return}
+ fr.removeAttribute("src");fr.setAttribute("sandbox","allow-scripts");fr.srcdoc=c;
+};
+$("fsave").onclick=async function(){
+ var c=$("dout").value.trim();if(!c){alert("A aba Dev está vazia.");return}
+ var ok=await arquivar(c,"Código 3D");if(ok)alert("Guardado na Memória!");
+};
+$("fgo").onclick=async function(){
+ var idea=$("fidea").value.trim();if(!idea)return;
+ var L=act();if(!L.length){alert("Adicione uma chave de API.");return}
+ var tipo=$("ftype").value,ag=CFG.ag||{};
+ function who(r){var k=ag[r];if(L.indexOf(k)>-1)return k;for(var i=0;i<R.length;i++)if(R[i][0]==r)return L[i%L.length]}
+ var log=$("flog");log.innerHTML="";
+ function line(n,x){var d=document.createElement("div");d.className="m";var bb=document.createElement("b");bb.textContent=n;d.append(bb,document.createTextNode(x));log.append(d);return d}
+ $("fgo").disabled=true;
+ try{
+  var kr=who("rot"),kl=who("lvl"),kd=who("dev"),kt=who("tst");
+  var d1=line("📖 "+AIS[kr].n+" · Roteirista","trabalhando..."),d2=line("🗺️ "+AIS[kl].n+" · Designer","trabalhando...");
+  var rs=await Promise.all([
+   raw(kr,sysFor(kr,""),"Jogo 3D: "+idea+"\nEscreva: conceito em 2 frases, história curta (até 6 frases), regras e objetivo, e 5 nomes de itens ou magias. Seja curto.").then(function(x){d1.lastChild.textContent=x;return x}).catch(function(e){d1.lastChild.textContent="Erro: "+e.message;return ""}),
+   raw(kl,sysFor(kl,""),"Jogo 3D: "+idea+"\nProjete o cenário 3D: lista de objetos com posições aproximadas (x,y,z), inimigos, obstáculos, ponto de início e de chegada. Seja curto.").then(function(x){d2.lastChild.textContent=x;return x}).catch(function(e){d2.lastChild.textContent="Erro: "+e.message;return ""})
+  ]);
+  var story=rs[0],design=rs[1];
+  var d3=line("💻 "+AIS[kd].n+" · Programador 3D","escrevendo o código...");
+  var out=await raw(kd,sysFor(kd,"")+" "+DEVSYS[tipo],"Ideia: "+idea+"\n\nHISTÓRIA:\n"+story+"\n\nCENÁRIO:\n"+design);
+  d3.lastChild.textContent=out;
+  var code=codeOf(out)||out;
+  var d4=line("🧪 "+AIS[kt].n+" · Testador","revisando...");
+  try{
+   var tr=await raw(kt,sysFor(kt,""),"Você é testador. Leia o código e a ideia. Liste em até 5 linhas os erros que quebram o jogo. Se houver erro grave, entregue o código corrigido completo em um bloco de código; se não, escreva 'sem erros graves'.\n\nIdeia: "+idea+"\n\nCódigo:\n"+code);
+   d4.lastChild.textContent=tr;
+   var fx=codeOf(tr);if(fx&&fx.length>200)code=fx;
+  }catch(e){d4.lastChild.textContent="Erro: "+e.message;d4.classList.add("err")}
+  $("dout").value=code;
+  var d5=line("🗂️ Arquivista","guardando na Memória...");
+  var ok=await arquivar("IDEIA: "+idea+"\n\nHISTÓRIA:\n"+story+"\n\nCENÁRIO:\n"+design+"\n\nCÓDIGO:\n"+code,"Jogo 3D: "+idea.slice(0,30));
+  d5.lastChild.textContent=ok?"Guardado! O código também está na caixa da aba Dev.":"Não consegui guardar.";
+ }catch(e){line("Erro",e.message).classList.add("err")}
+ $("fgo").disabled=false;
+};
+})();
 </script></body>
 </html>
