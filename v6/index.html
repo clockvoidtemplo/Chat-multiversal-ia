@@ -292,5 +292,36 @@ $("d7").onclick=()=>{
  const f=$("df");f.removeAttribute("srcdoc");f.setAttribute("sandbox","allow-scripts allow-same-origin allow-pointer-lock allow-popups");f.src=u;
 };
 })();
-                                                                                                        </script></body>
+                                                                                                        </script>
+<script>
+(function(){
+var dt=document.getElementById("dt");if(!dt)return;
+var NEW=[
+{id:"n8",n:"Modelagem 3D",t:"Ajude a modelar objetos 3D usando só formas simples (cubo, esfera, cilindro, cone, cápsula): liste as partes, tamanhos, posições e como juntá-las no Godot 4 ou no three.js."},
+{id:"n9",n:"Construção de Cenário",t:"Ajude a construir cenários 3D: onde ficam chão, paredes, árvores, torres e obstáculos, com medidas e posições em x, y e z, e como montar tudo por código, sem arquivos externos."},
+{id:"n10",n:"Gráficos e Pintura",t:"Ajude na pintura e nos gráficos 3D: paleta de cores, materiais, luz, sombras, névoa e efeitos, usando só cores e materiais simples do Godot 4 ou do three.js, sem texturas externas."}
+];
+var have=H().map(function(h){return h.id}),add=NEW.filter(function(n){return have.indexOf(n.id)<0});
+if(add.length){CFG.helpers=H().concat(add);persist()}
+var TP=[
+["Jogo 3D completo (Godot 4)","gd","Jogo 3D para Godot 4. Um único script GDScript para anexar a um Node3D vazio, que monta tudo por código em _ready(): chão com colisão (StaticBody3D com MeshInstance3D e CollisionShape3D), luz (DirectionalLight3D), câmera em terceira pessoa que segue o jogador, jogador (CharacterBody3D) com movimento por Input.get_vector, pulo e gravidade, e 5 inimigos (cubos vermelhos) que perseguem o jogador. Use a sintaxe do Godot 4."],
+["Jogo 3D na web (three.js)","html","Jogo 3D para celular com three.js. Use a biblioteca de https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js (pode usar essa biblioteca externa). Um mago em terceira pessoa num chão grande, com joystick virtual para andar, botão de pular e botão de fogo que mira no inimigo mais próximo. 5 inimigos (cubos vermelhos) que perseguem o jogador; o dano deve ser por segundo, não por quadro. Remova bolas de fogo que passam do limite do mapa, trate a rotação da tela com resize, e faça barra de vida, tela de vitória e de derrota com botão para jogar de novo."],
+["Personagem feito de formas (Godot 4)","gd","Modelagem 3D só com formas simples para Godot 4: crie por código (GDScript, em _ready) um personagem mago feito de formas primitivas (cápsula, esferas, cilindros, cone), com chapéu, cajado e cores diferentes, dentro de um Node3D."],
+["Cenário 3D (Godot 4)","gd","Cenário 3D para Godot 4 montado por código: uma ilha com chão, árvores feitas de cilindro e esfera, pedras, uma torre, névoa e luz de pôr do sol (WorldEnvironment e DirectionalLight3D). Um único script para anexar a um Node3D vazio."]
+];
+var box=document.createElement("div");
+box.innerHTML='<b>🎲 Modelos 3D</b><div class="row"><select id="tpl" style="flex:1">'+TP.map(function(t,i){return '<option value="'+i+'">'+t[0]+'</option>'}).join("")+'</select><button id="tpu">📝 Usar modelo</button></div><button id="h3d">🎲 Ativar ajudantes 3D</button>';
+box.style.cssText="display:flex;flex-direction:column;gap:6px";
+dt.parentNode.insertBefore(box,dt);
+document.getElementById("tpu").onclick=function(){
+ var t=TP[+document.getElementById("tpl").value];
+ dt.value=t[2];document.getElementById("dm").value=t[1];
+};
+document.getElementById("h3d").onclick=function(){
+ var on=CFG.hon||["h1"];
+ ["n8","n9","n10"].forEach(function(i){if(on.indexOf(i)<0)on=on.concat([i])});
+ CFG.hon=on;persist();alert("Ajudantes 3D ativados! Veja na aba Ajudantes.");
+};
+})();
+</script></body>
 </html>
