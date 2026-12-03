@@ -694,5 +694,100 @@ mkGame=async function(improve){
  }catch(e){$("gst").textContent="Erro: "+e.message}
 };
 })();
+</script>
+<script>
+(function(){
+var glog=$("glog");if(!glog)return;
+var _m=mkGame,GIMG=null;
+var SUBS=[["🎮 Controles e interface","controles por toque, joystick, botões, HUD e telas de vitória e derrota"],["👾 Inimigos e balanceamento","tipos de inimigos, vida, dano, ondas, dificuldade progressiva e recompensas"],["🎨 Visual e efeitos","cores, estilo, animações, partículas e feedback visual, sem imagens externas"]];
+var NEW=[
+{id:"n1",n:"Roteirista de Missões",t:"Crie missões, diálogos curtos e objetivos claros para jogos simples de celular, com começo, meio e fim."},
+{id:"n2",n:"Designer de Níveis",t:"Projete fases e mapas simples: onde ficam obstáculos, inimigos e itens, com dificuldade que cresce aos poucos."},
+{id:"n3",n:"Artista Visual",t:"Sugira paleta de cores, estilo, animações e efeitos usando só CSS, formas e emojis, sem imagens externas."},
+{id:"n4",n:"Balanceador",t:"Ajuste vida, dano, velocidade e recompensas para o jogo não ficar fácil nem impossível. Use números."},
+{id:"n5",n:"Som e Efeitos",t:"Crie sons simples com WebAudio (bips e acordes curtos) e feedback de toque e vibração, sem arquivos de áudio."},
+{id:"n6",n:"Mestre 3D",t:"Ajude em jogos 3D: câmera, luz, movimento, colisão e desempenho no celular, com three.js ou Godot 4."},
+{id:"n7",n:"Testador de Jogo",t:"Procure formas de quebrar o jogo: toques ao mesmo tempo, tela pequena, reinício e pontuação negativa. Liste e proponha a correção."}
+];
+var P=document.createElement("div");P.className="ai";
+P.innerHTML='<label><input type="checkbox" id="sa" checked style="width:auto"> 🧠 Subagentes automáticos</label><div class="row" style="margin-top:6px;align-items:center"><button id="gpb">📎 Foto de referência</button><span id="gpv"></span></div><input type="file" id="gpf" accept="image/*" style="display:none"><small>A foto é descrita pelo Gemini e todas as IAs usam a descrição.</small><div id="sublog"></div>';
+glog.parentNode.insertBefore(P,glog);
+var gf=$("gpf"),gpv=$("gpv");
+$("gpb").onclick=function(){gf.click()};
+function pv(){
+ gpv.innerHTML="";if(!GIMG)return;
+ var i=document.createElement("img");i.src=GIMG;i.style.cssText="height:40px;border-radius:6px;vertical-align:middle;margin:0 6px";
+ var x=document.createElement("button");x.textContent="✕";x.onclick=function(){GIMG=null;pv()};
+ gpv.append(i,x);
+}
+gf.onchange=function(){
+ var f=gf.files[0];if(!f)return;
+ var rd=new FileReader();
+ rd.onload=function(){
+  var im=new Image();
+  im.onload=function(){
+   var s=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement("canvas");
+   c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
+   c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+   GIMG=c.toDataURL("image/jpeg",0.7);pv();
+  };
+  im.onerror=function(){alert("Não consegui abrir essa foto.")};
+  im.src=rd.result;
+ };
+ rd.readAsDataURL(f);gf.value="";
+};
+async function seeImg(q){
+ var c=CFG.gemini;
+ var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+(c.model||"gemini-flash-latest")+":generateContent?key="+c.key,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:q},{inlineData:{mimeType:"image/jpeg",data:GIMG.split(",")[1]}}]}]})});
+ var j=await r.json().catch(function(){return {}});
+ if(!r.ok)throw new Error(err(j,r));
+ return j.candidates[0].content.parts.map(function(p){return p.text||""}).join("");
+}
+mkGame=async function(improve){
+ var gd=$("gdesc"),orig=gd.value.trim();
+ if(!orig)return _m(improve);
+ var L=act(),extra="",sl=$("sublog");sl.innerHTML="";
+ function line(n,x){var e=document.createElement("div");e.className="m";var b=document.createElement("b");b.textContent=n;e.append(b,document.createTextNode(x));sl.append(e);return e}
+ if(GIMG){
+  if(CFG.gemini&&CFG.gemini.key&&CFG.gemini.on!==false){
+   var dl=line("📎 Gemini · Foto","olhando a foto...");
+   $("gst").textContent="Olhando a foto...";
+   try{
+    var t=await seeImg("Descreva esta imagem de forma útil para criar um jogo: cenário, cores, personagens e estilo. Até 8 linhas.");
+    dl.lastChild.textContent=t;extra+="\n\n[Descrição da foto de referência: "+t+"]";
+   }catch(e){dl.lastChild.textContent="Erro: "+e.message;dl.classList.add("err")}
+  }else{line("📎 Foto","Precisa da chave do Gemini salva e marcada para ver a foto. Seguindo sem ela.").classList.add("err")}
+ }
+ if($("sa").checked&&L.length){
+  $("gst").textContent="Subagentes trabalhando...";
+  var rows=SUBS.map(function(s,i){var k=L[i%L.length];return {s:s,k:k,d:line(AIS[k].n+" · "+s[0],"trabalhando...")}});
+  var rs=await Promise.all(rows.map(async function(r){
+   try{
+    var x=await raw(r.k,sysFor(r.k,"")+" Seja curto (até 6 linhas).","Estamos criando um jogo para celular: "+orig+extra+"\nSua parte: "+r.s[1]+". Dê decisões práticas e específicas para este jogo, sem escrever o código completo.");
+    r.d.lastChild.textContent=x;return r.s[0]+" ("+AIS[r.k].n+"): "+x;
+   }catch(e){r.d.lastChild.textContent="Erro: "+e.message;r.d.classList.add("err");return ""}
+  }));
+  var ok=rs.filter(Boolean);
+  if(ok.length)extra+="\n\n[Subagentes:\n"+ok.join("\n\n")+"]";
+ }
+ gd.value=orig+extra;
+ try{await _m(improve)}finally{gd.value=orig}
+};
+var _d=drawH;
+drawH=function(){
+ _d();
+ var b=document.createElement("button");b.textContent="📚 Adicionar ajudantes prontos";
+ b.onclick=function(){
+  saveH();
+  var have=H().map(function(h){return h.id});
+  CFG.helpers=H().concat(NEW.filter(function(n){return have.indexOf(n.id)<0}));
+  persist();drawH();draw();
+  alert("Ajudantes adicionados! Escolha qual usar no Pré-jogo e em ⚙️ Config.");
+ };
+ var row=$("hbox").querySelector(".row");
+ if(row)row.appendChild(b);else $("hbox").appendChild(b);
+};
+drawH();
+})();
 </script></body>
 </html>
