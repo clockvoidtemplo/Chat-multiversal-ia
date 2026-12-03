@@ -632,5 +632,67 @@ send=async function(){
  SEND=false;
 };
 })();
+</script><script>
+(function(){
+var _g=mkGame;
+var DEFS={gemini:"roteiro, história e ideias",groq:"código e lógica do jogo",mistral:"revisar e achar erros",openrouter:"nomes, magias e textos curtos",cerebras:"resumos rápidos"};
+function sp(k){return (CFG.spec&&CFG.spec[k])||DEFS[k]||"tarefas gerais"}
+var gst=$("gst");
+var P=document.createElement("div");P.className="ai";
+P.innerHTML='<label><input type="checkbox" id="tm" checked style="width:auto"> 👥 Equipe ajudando (outras IAs + ajudante)</label><select id="hsel"></select><div id="glog"></div>';
+gst.parentNode.insertBefore(P,gst);
+function fillH(){
+ var cur=CFG.gh===undefined?"h1":CFG.gh;
+ $("hsel").innerHTML='<option value="none"'+(cur=="none"?" selected":"")+'>Sem ajudante</option>'+H().map(function(h){return '<option value="'+h.id+'"'+(cur==h.id?" selected":"")+'>Ajudante: '+esc(h.n)+'</option>'}).join("");
+}
+fillH();
+$("hsel").onchange=function(){CFG.gh=$("hsel").value;persist()};
+var btns=document.querySelectorAll("nav button");
+for(var i=0;i<btns.length;i++)if(btns[i].textContent.indexOf("Pré-jogo")>-1){(function(b){var o=b.onclick;b.onclick=function(){o();fillH()}})(btns[i])}
+function ext(a){
+ var m=a.match(new RegExp(F+"[a-zA-Z]*\\s*([\\s\\S]*?)"+F));
+ if(m)return m[1].trim();
+ return a.replace(/^\s*```[a-zA-Z]*\s*/,"").replace(/```[\s\S]*$/,"").trim();
+}
+var SYSG="Você cria mini-jogos em um único arquivo HTML, com CSS e JavaScript embutidos, sem bibliotecas externas, que funcionem bem em celular com toque. Responda só com o código dentro de um bloco de código html.";
+mkGame=async function(improve){
+ if(!$("tm").checked)return _g(improve);
+ var k=$("gai").value;if(!k){alert("Adicione uma chave de API e salve.");return}
+ var d=$("gdesc").value.trim();if(!d){alert("Descreva o jogo.");return}
+ var old=$("gcode").value.trim(),L=act(),others=L.filter(function(x){return x!=k}).slice(0,2);
+ var hid=CFG.gh===undefined?"h1":CFG.gh,hp=H().filter(function(h){return h.id==hid})[0];
+ var hx=hp&&hp.t?' Instruções do ajudante "'+hp.n+'": '+hp.t:"";
+ var lg=$("glog");lg.innerHTML="";
+ function line(n,x){var e=document.createElement("div");e.className="m";var b=document.createElement("b");b.textContent=n;e.append(b,document.createTextNode(x));lg.append(e);return e}
+ $("gst").textContent="Equipe trabalhando...";
+ try{
+  var notes=[];
+  if(others.length){
+   var rows=others.map(function(o){return {o:o,d:line(AIS[o].n+" · "+sp(o),"pensando...")}});
+   var rs=await Promise.all(rows.map(async function(r){
+    try{
+     var x=await raw(r.o,sysFor(r.o,"")+" Seja curto (até 8 linhas).","Estamos criando um jogo para celular: "+d+(improve&&old?"\n(É uma melhoria de um jogo que já existe.)":"")+"\nSua especialidade: "+sp(r.o)+". Dê uma contribuição prática (mecânicas, nomes, balanceamento ou cuidados), sem escrever o código do jogo.");
+     r.d.lastChild.textContent=x;return AIS[r.o].n+" ("+sp(r.o)+"): "+x;
+    }catch(e){r.d.lastChild.textContent="Erro: "+e.message;r.d.classList.add("err");return ""}
+   }));
+   notes=rs.filter(Boolean);
+  }
+  var dm=line(AIS[k].n+" · Criador","escrevendo o jogo...");
+  var user=(improve&&old?"Código atual:\n"+old+"\n\nMude assim: ":"Crie este jogo: ")+d+(notes.length?"\n\nCONTRIBUIÇÕES DA EQUIPE (use o que fizer sentido):\n"+notes.join("\n\n"):"");
+  var a=await raw(k,sysFor(k,"")+" "+SYSG+hx,user);
+  var code=ext(a);
+  dm.lastChild.textContent="Código pronto ("+code.length+" caracteres).";
+  var rv=others[0]||k,dr=line(AIS[rv].n+" · Revisor","revisando...");
+  try{
+   var t=await raw(rv,sysFor(rv,"")+" Você é revisor de código.","Revise este jogo HTML. Liste em até 4 linhas só os erros que quebram o jogo. Se houver, entregue o código corrigido COMPLETO em um bloco de código; se não houver, escreva 'sem erros graves'.\n\n"+code);
+   dr.lastChild.textContent=t.replace(new RegExp(F+"[\\s\\S]*?"+F,"g"),"[código corrigido]");
+   var fx=ext(t);
+   if(fx&&fx.length>200&&/<\/html>/i.test(fx)&&/```/.test(t))code=fx;
+  }catch(e){dr.lastChild.textContent="Erro: "+e.message;dr.classList.add("err")}
+  $("gcode").value=code;$("frame2").srcdoc=code;
+  $("gst").textContent="Pronto! Teste abaixo.";
+ }catch(e){$("gst").textContent="Erro: "+e.message}
+};
+})();
 </script></body>
 </html>
