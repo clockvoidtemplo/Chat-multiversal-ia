@@ -549,5 +549,88 @@ $("fgo").onclick=async function(){
  $("fgo").disabled=false;
 };
 })();
+</script>
+<script>
+(function(){
+var IMG=null,SEND=false,cur=null;
+var css=document.createElement("style");
+css.textContent=".fsx{position:fixed!important;top:0;left:0;width:100%!important;height:100%!important;z-index:9999;background:#000;min-height:0!important;flex:none!important}#fsq{display:none;position:fixed;top:10px;right:10px;z-index:10000;background:#c96442;color:#fff;border:0;border-radius:8px;padding:8px 12px}#pv{display:none;align-items:center;gap:4px}#pv img{height:44px;border-radius:8px}";
+document.head.appendChild(css);
+var q=document.createElement("button");q.id="fsq";q.textContent="✕ Sair";document.body.appendChild(q);
+function out(){
+ if(cur){cur.classList.remove("fsx");cur=null}
+ q.style.display="none";
+ try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
+}
+q.onclick=out;
+document.addEventListener("fullscreenchange",function(){if(!document.fullscreenElement&&cur)out()});
+function full(f){
+ out();cur=f;f.classList.add("fsx");q.style.display="block";
+ try{var r=f.requestFullscreen||f.webkitRequestFullscreen;if(r){var p=r.call(f);if(p&&p.catch)p.catch(function(){})}}catch(e){}
+}
+["frame1","frame2","dfr"].forEach(function(id){
+ var f=document.getElementById(id);if(!f)return;
+ f.setAttribute("allow","fullscreen");f.setAttribute("allowfullscreen","");
+ var d=document.createElement("div");d.className="row";d.style.padding="6px 10px";
+ var b=document.createElement("button");b.textContent="⛶ Tela cheia";b.onclick=function(){full(f)};
+ d.appendChild(b);f.parentNode.insertBefore(d,f);
+});
+var bar=document.getElementById("bar"),ta=document.getElementById("inp");
+var fi=document.createElement("input");fi.type="file";fi.accept="image/*";fi.style.display="none";
+var pb=document.createElement("button");pb.textContent="📎";pb.title="Anexar foto";
+var pv=document.createElement("div");pv.id="pv";
+bar.insertBefore(pb,ta);bar.insertBefore(pv,ta);bar.appendChild(fi);
+pb.onclick=function(){fi.click()};
+function showPv(){
+ pv.innerHTML="";
+ if(!IMG){pv.style.display="none";return}
+ var i=document.createElement("img");i.src=IMG;
+ var x=document.createElement("button");x.textContent="✕";x.onclick=function(){IMG=null;showPv()};
+ pv.appendChild(i);pv.appendChild(x);pv.style.display="flex";
+}
+fi.onchange=function(){
+ var f=fi.files[0];if(!f)return;
+ var rd=new FileReader();
+ rd.onload=function(){
+  var im=new Image();
+  im.onload=function(){
+   var s=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement("canvas");
+   c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
+   c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+   IMG=c.toDataURL("image/jpeg",0.7);showPv();
+  };
+  im.onerror=function(){alert("Não consegui abrir essa foto.")};
+  im.src=rd.result;
+ };
+ rd.readAsDataURL(f);fi.value="";
+};
+var _r=raw;
+raw=async function(k,sys,user){
+ if(IMG&&SEND&&k=="gemini"){
+  var c=CFG[k];
+  var r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+c.model+":generateContent?key="+c.key,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:[{role:"user",parts:[{text:user},{inlineData:{mimeType:"image/jpeg",data:IMG.split(",")[1]}}]}]})});
+  var j=await r.json().catch(function(){return {}});
+  if(!r.ok)throw new Error(err(j,r));
+  return j.candidates[0].content.parts.map(function(p){return p.text||""}).join("");
+ }
+ return _r(k,sys,user);
+};
+var _s=send;
+send=async function(){
+ var t=ta.value.trim();
+ if(!t&&!IMG)return;
+ var img=IMG;
+ if(img)ta.value=(t||"Olhem esta foto.")+" [foto anexada: só o Gemini consegue ver; os outros usem o que o Gemini descrever]";
+ SEND=!!img;
+ var p=_s();
+ if(img){
+  var u=document.querySelectorAll("#chat .m.u"),l=u[u.length-1];
+  if(l){var im=document.createElement("img");im.src=img;im.style.cssText="display:block;max-width:100%;max-height:200px;border-radius:8px;margin-top:6px";l.appendChild(im)}
+ }
+ await p;
+ if(img){IMG=null;showPv()}
+ SEND=false;
+};
+})();
 </script></body>
 </html>
