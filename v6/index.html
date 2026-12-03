@@ -396,5 +396,126 @@ var nb=document.querySelectorAll("nav button");
 for(var i=0;i<nb.length;i++)if(nb[i].textContent.indexOf("Subagentes")>-1){(function(b){var o=b.onclick;b.onclick=function(){o();draw()}})(nb[i])}
 draw();
 })();
+</script>
+<script>
+(function(){
+if(window.__eq)return;
+var GD=document.getElementById("gd"),DT=document.getElementById("dt");
+if(!GD||!DT)return;
+window.__eq=1;
+var F=String.fromCharCode(96).repeat(3);
+function ext(a){
+ var m=a.match(new RegExp(F+"[a-zA-Z]*\\s*([\\s\\S]*?)"+F));
+ if(m)return m[1].trim();
+ return a.replace(new RegExp("^\\s*"+F+"[a-zA-Z]*\\s*"),"").replace(new RegExp(F+"[\\s\\S]*$"),"").trim();
+}
+var SYSM={
+ html:"Entregue UM arquivo HTML completo (CSS e JavaScript embutidos, sem bibliotecas externas; se o jogo for 3D, use three.js r128 de https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js), que funcione no celular com toque, sem cortar nada, em um bloco de código.",
+ gd:"Entregue UM script GDScript completo para Godot 4 (sintaxe do Godot 4: @export, @onready, signal.connect), sem cortar nada, em um bloco de código, e depois, em até 3 linhas, diga em qual nó anexar.",
+ fix:"Corrija e melhore o código recebido e entregue a versão completa, sem cortar nada, em um bloco de código."
+};
+function roles(){
+ var L=act();if(!L.length)return null;
+ var g=L.indexOf(CFG.ger)>-1?CFG.ger:(L.indexOf("gemini")>-1?"gemini":L[0]);
+ var c=L.indexOf(CFG.cmd)>-1?CFG.cmd:(L.filter(function(x){return x!=g})[0]||g);
+ var w=L.filter(function(x){return x!=g&&x!=c});
+ if(!w.length)w=[c!=g?c:g];
+ return {c:c,g:g,w:w};
+}
+var DEFS={gemini:"código, texto longo e visão geral",groq:"revisão rápida e lógica",openrouter:"nomes, ideias e textos curtos",cohere:"textos e português",mistral:"revisão e organização",cerebras:"resumos rápidos"};
+function spec(k){return (CFG.spec&&CFG.spec[k])||DEFS[k]||"tarefas gerais"}
+var cfgs={};
+function panel(id,anchor,o){
+ cfgs[id]=o;
+ var P=document.createElement("div");P.className="ai";
+ P.innerHTML='<b>👑 Equipe: Comandante, Gerente e Operários</b><small>O Comandante faz o plano e revisa no fim. O Gerente distribui as partes, junta tudo e corrige. Os Operários cuidam dos detalhes ao mesmo tempo.</small>'
+ +'<div class="row"><select id="'+id+'c" style="flex:1"></select><select id="'+id+'g" style="flex:1"></select></div>'
+ +'<label><input type="checkbox" id="'+id+'r" checked> revisão final do Comandante</label>'
+ +(o.cur?'<label><input type="checkbox" id="'+id+'o"> partir do código atual</label>':'')
+ +'<button class="p" id="'+id+'b">▶ Rodar equipe</button><div id="'+id+'l"></div>';
+ var a=document.getElementById(anchor);a.parentNode.insertBefore(P,a);
+ document.getElementById(id+"c").onchange=function(){CFG.cmd=this.value;persist()};
+ document.getElementById(id+"g").onchange=function(){CFG.ger=this.value;persist()};
+ document.getElementById(id+"b").onclick=function(){go(id)};
+}
+function fill(){
+ var L=act();
+ Object.keys(cfgs).forEach(function(id){
+  var c=document.getElementById(id+"c"),g=document.getElementById(id+"g");
+  if(!c||!g)return;
+  var opt=function(sel){return L.map(function(k){return '<option value="'+k+'"'+(sel==k?" selected":"")+'>'+esc(AIS[k].n)+'</option>'}).join("")};
+  c.innerHTML='<option value="">👑 Comandante (auto)</option>'+opt(CFG.cmd);
+  g.innerHTML='<option value="">📋 Gerente (auto)</option>'+opt(CFG.ger);
+ });
+}
+panel("eqg","gs",{task:function(){return GD.value},mode:function(){return "html"},code:function(){return document.getElementById("gc").value},cur:1,
+ set:function(c){document.getElementById("gc").value=c;var f=document.getElementById("gf");f.removeAttribute("src");f.setAttribute("sandbox","allow-scripts");f.srcdoc=c},
+ st:function(t){document.getElementById("gs").textContent=t}});
+panel("eqd","ds",{task:function(){return DT.value},mode:function(){return document.getElementById("dm").value},code:function(){return document.getElementById("do").value},cur:1,
+ set:function(c){document.getElementById("do").value=c},
+ st:function(t){document.getElementById("ds").textContent=t}});
+fill();
+var nb=document.querySelectorAll("nav button");
+for(var i=0;i<nb.length;i++){var t=nb[i].textContent;if(t.indexOf("Pré-jogo")>-1||t.indexOf("Dev")>-1){(function(b){var o=b.onclick;b.onclick=function(){o();fill()}})(nb[i])}}
+async function go(id){
+ var o=cfgs[id],task=o.task().trim();
+ if(!task){alert("Descreva o que quer na caixa de cima.");return}
+ var R=roles();if(!R){alert("Adicione uma chave de API.");return}
+ var lg=document.getElementById(id+"l");lg.innerHTML="";
+ var btn=document.getElementById(id+"b");btn.disabled=true;
+ function line(n,x){var d=document.createElement("div");d.className="m";var b=document.createElement("b");b.textContent=n;d.append(b,document.createTextNode(x));lg.append(d);return d}
+ var mode=o.mode(),SYS=SYSM[mode]||SYSM.html;
+ var chk=document.getElementById(id+"o"),cur=((chk&&chk.checked)||mode=="fix")?o.code().trim():"";
+ try{
+  o.st("Equipe trabalhando...");
+  var d1=line("👑 "+AIS[R.c].n+" · Comandante","fazendo o plano...");
+  var visao="",areas=["detalhes visuais","regras e controles","efeitos e sons"];
+  try{
+   var a=await raw(R.c,sysFor(R.c)+" Você é o Comandante da equipe: define a visão e as áreas de detalhe.","Pedido: "+task+(cur?"\n(Já existe um código que será melhorado.)":"")+'\nResponda SOMENTE com JSON no formato {"visao":"3 frases","areas":["área 1","área 2","área 3"]} com 3 ou 4 áreas de detalhe.');
+   var j=JSON.parse(a.match(/\{[\s\S]*\}/)[0]);
+   visao=String(j.visao||"");
+   if(j.areas&&j.areas.length)areas=j.areas.slice(0,4).map(String);
+  }catch(e){}
+  d1.lastChild.textContent=(visao||"Plano padrão.")+"\nÁreas: "+areas.join(" · ");
+  var d2=line("📋 "+AIS[R.g].n+" · Gerente","distribuindo as partes...");
+  var plan=areas.map(function(ar,i){return {k:R.w[i%R.w.length],area:ar}});
+  try{
+   var lista=R.w.map(function(k){return k+": "+spec(k)}).join("\n");
+   var b=await raw(R.g,sysFor(R.g)+" Você é o Gerente: distribui as áreas entre os operários.","Áreas:\n"+areas.map(function(x,i){return (i+1)+". "+x}).join("\n")+"\nOperários (id: especialidade):\n"+lista+'\nResponda SOMENTE com JSON {"1":"id","2":"id"} dizendo qual operário faz cada área (use só os ids da lista).');
+   var m=JSON.parse(b.match(/\{[\s\S]*\}/)[0]);
+   plan=areas.map(function(ar,i){var k=m[String(i+1)];return {k:R.w.indexOf(k)>-1?k:R.w[i%R.w.length],area:ar}});
+  }catch(e){}
+  d2.lastChild.textContent=plan.map(function(p){return AIS[p.k].n+" → "+p.area}).join("\n");
+  var rows=plan.map(function(p){return {p:p,d:line("🔧 "+AIS[p.k].n+" · "+p.area,"trabalhando...")}});
+  var res=await Promise.all(rows.map(async function(r){
+   try{
+    var x=await raw(r.p.k,sysFor(r.p.k)+" Você é Operário: cuida só do detalhe pedido. Seja direto, até 25 linhas; se for código, em bloco de código.","Pedido geral: "+task+"\nVisão: "+visao+"\nSua área: "+r.p.area+"\nTipo de entrega final: "+SYS);
+    r.d.lastChild.textContent=x;return "ÁREA "+r.p.area+" ("+AIS[r.p.k].n+"):\n"+x;
+   }catch(e){r.d.lastChild.textContent="Erro: "+e.message;r.d.classList.add("err");return ""}
+  }));
+  var ok=res.filter(Boolean);
+  var d3=line("📋 "+AIS[R.g].n+" · Gerente","juntando tudo em um arquivo...");
+  var out=await raw(R.g,sysFor(R.g)+" Você é o Gerente e integra o trabalho da equipe. "+SYS,"Pedido: "+task+"\nVISÃO: "+visao+(cur?"\n\nCÓDIGO ATUAL (melhore-o):\n"+cur:"")+"\n\nCONTRIBUIÇÕES DOS OPERÁRIOS (use o que fizer sentido, sem repetir):\n"+ok.join("\n\n"));
+  var code=ext(out);
+  d3.lastChild.textContent="Código pronto ("+code.length+" caracteres).";
+  if(document.getElementById(id+"r").checked&&code){
+   var d4=line("👑 "+AIS[R.c].n+" · Comandante","revisando...");
+   try{
+    var rv=await raw(R.c,sysFor(R.c)+" Você é o Comandante e revisa o resultado.","Pedido: "+task+"\nRevise o código abaixo. Liste em até 4 linhas só problemas GRAVES (não funciona, trava, botão que não responde, código cortado). Se estiver bom, responda só: aprovado.\n\n"+code);
+    d4.lastChild.textContent=rv;
+    if(!/^\s*aprovado/i.test(rv)){
+     var d5=line("📋 "+AIS[R.g].n+" · Gerente","corrigindo...");
+     var fx=await raw(R.g,sysFor(R.g)+" "+SYS,"Corrija estes problemas e entregue o arquivo completo.\nPROBLEMAS:\n"+rv+"\n\nCÓDIGO:\n"+code);
+     var nc=ext(fx);
+     if(nc&&nc.length>200){code=nc;d5.lastChild.textContent="Corrigido ("+code.length+" caracteres).";}else d5.lastChild.textContent="Não consegui corrigir; mantive a versão anterior.";
+    }
+   }catch(e){d4.lastChild.textContent="Erro: "+e.message;d4.classList.add("err")}
+  }
+  if(code)o.set(code);
+  o.st(code?"Equipe terminou! Teste o resultado.":"A equipe não entregou código.");
+ }catch(e){line("Erro",e.message).classList.add("err");o.st("Erro: "+e.message)}
+ btn.disabled=false;
+}
+})();
 </script></body>
 </html>
