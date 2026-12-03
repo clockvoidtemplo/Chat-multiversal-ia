@@ -323,5 +323,78 @@ document.getElementById("h3d").onclick=function(){
  CFG.hon=on;persist();alert("Ajudantes 3D ativados! Veja na aba Ajudantes.");
 };
 })();
+</script>
+<script>
+(function(){
+var s=document.getElementById("t_sub");if(!s)return;
+var RES="";
+var DEF=[
+{id:"s1",n:"Modelador",t:"modelar objetos 3D com formas simples (cubo, esfera, cilindro, cone): lista de partes, tamanhos e posições"},
+{id:"s2",n:"Construtor",t:"construir o cenário: chão, paredes, árvores, torres e obstáculos, com medidas e posições x, y, z"},
+{id:"s3",n:"Pintor",t:"cores, materiais, luz, sombra e névoa usando só cores simples"},
+{id:"s4",n:"Programador",t:"escrever o código que liga tudo e faz o jogo funcionar"},
+{id:"s5",n:"Testador",t:"procurar erros e formas de quebrar o jogo, e propor correções"}
+];
+function S(){if(!CFG.subs)CFG.subs=DEF.map(function(d){return {id:d.id,n:d.n,t:d.t,on:true,k:""}});return CFG.subs}
+var box=document.createElement("div");box.className="tl";
+s.insertBefore(box,document.getElementById("sl"));
+function draw(){
+ var L=act();
+ box.innerHTML='<b>👥 Subagentes fixos</b><small>Cada um tem uma especialidade e uma IA. Os marcados trabalham ao mesmo tempo; o Testador revisa depois e o coordenador junta tudo.</small>'
+ +S().map(function(a,i){return '<div class="ai"><label><input type="checkbox" data-i="'+i+'" data-f="on"'+(a.on?" checked":"")+'> ativo</label><input data-i="'+i+'" data-f="n" value="'+esc(a.n)+'"><textarea rows="2" data-i="'+i+'" data-f="t">'+esc(a.t)+'</textarea><select data-i="'+i+'" data-f="k"><option value="">IA automática</option>'+L.map(function(k){return '<option value="'+k+'"'+(a.k==k?" selected":"")+'>'+esc(AIS[k].n)+'</option>'}).join("")+'</select><button data-del="'+i+'">🗑️</button></div>'}).join("")
+ +'<div class="row"><button data-add="1">➕ Novo subagente</button><button class="p" id="fr">▶ Rodar subagentes fixos</button><button id="fm">📌 Guardar na memória</button></div><small>Escreva a tarefa na caixa de cima. Cada subagente ativo usa 1 chamada de IA, mais 2 do coordenador.</small>';
+}
+box.onchange=function(e){var t=e.target,i=t.dataset.i;if(i===undefined)return;S()[i][t.dataset.f]=t.dataset.f=="on"?t.checked:t.value;persist()};
+box.onclick=function(e){
+ var t=e.target;
+ if(t.dataset.del!==undefined){S().splice(+t.dataset.del,1);persist();draw()}
+ else if(t.dataset.add){S().push({id:"s"+Date.now(),n:"Novo subagente",t:"",on:true,k:""});persist();draw()}
+ else if(t.id=="fr")run();
+ else if(t.id=="fm")savem();
+};
+function savem(){
+ if(!RES){alert("Rode os subagentes antes.");return}
+ (CFG.mem=CFG.mem||[]).push({id:"m"+Date.now(),t:"Subagentes: "+$("st").value.slice(0,30),k:"existente",c:RES});persist();alert("Guardado na memória!");
+}
+async function run(){
+ var t=$("st").value.trim();if(!t){alert("Escreva a tarefa na caixa de cima.");return}
+ var L=act(),c=co();if(!c){alert("Adicione uma chave de API.");return}
+ var A=S().filter(function(a){return a.on});
+ if(!A.length){alert("Marque ao menos um subagente.");return}
+ var lg=$("sl");lg.innerHTML="";RES="";
+ function line(n,x){var d=document.createElement("div");d.className="m";var b=document.createElement("b");b.textContent=n;d.append(b,document.createTextNode(x));lg.append(d);return d}
+ function pick(a,i){return L.indexOf(a.k)>-1?a.k:L[i%L.length]}
+ var W=A.filter(function(a){return !/test/i.test(a.n)}),T=A.filter(function(a){return /test/i.test(a.n)});
+ var btn=$("fr");btn.disabled=true;
+ try{
+  var R=await Promise.all(W.map(async function(a,i){
+   var k=pick(a,i),d=line(a.n+" · "+AIS[k].n,"trabalhando...");
+   try{
+    var x=await raw(k,sysFor(k)+" Você é o subagente "+a.n+". Sua especialidade: "+a.t+". Seja objetivo (até 12 linhas). Se entregar código, coloque completo em um bloco de código.","Tarefa geral: "+t+"\nFaça só a sua parte.");
+    d.lastChild.textContent=x;return a.n+":\n"+x;
+   }catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err");return ""}
+  }));
+  var out=R.filter(Boolean);
+  if(T.length&&out.length){
+   var TR=await Promise.all(T.map(async function(a,i){
+    var k=pick(a,W.length+i),d=line(a.n+" · "+AIS[k].n,"revisando...");
+    try{
+     var x=await raw(k,sysFor(k)+" Você é o subagente "+a.n+". Sua especialidade: "+a.t+". Seja objetivo (até 12 linhas).","Tarefa geral: "+t+"\nRevise o trabalho da equipe abaixo, aponte erros e proponha correções.\n\n"+out.join("\n\n"));
+     d.lastChild.textContent=x;return a.n+" (revisão):\n"+x;
+    }catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err");return ""}
+   }));
+   out=out.concat(TR.filter(Boolean));
+  }
+  if(!out.length)throw new Error("nenhum subagente respondeu");
+  var dc=line(AIS[c].n+" · coordenador","juntando tudo...");
+  RES=await raw(c,sysFor(c),"Junte o trabalho dos subagentes em um resultado final organizado, corrigindo conflitos e aplicando as correções do testador. Se houver código, entregue UM código final completo em um bloco de código. Fora do código, seja breve.\nTarefa: "+t+"\n\n"+out.join("\n\n"));
+  dc.lastChild.textContent=RES;
+ }catch(e){line("Erro",e.message).classList.add("err")}
+ btn.disabled=false;
+}
+var nb=document.querySelectorAll("nav button");
+for(var i=0;i<nb.length;i++)if(nb[i].textContent.indexOf("Subagentes")>-1){(function(b){var o=b.onclick;b.onclick=function(){o();draw()}})(nb[i])}
+draw();
+})();
 </script></body>
 </html>
