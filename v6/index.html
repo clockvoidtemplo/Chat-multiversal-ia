@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Multi-IA v6</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--tx:#1d1d1b;--mut:#77756f;--bd:#e3e1db;--acc:#c96442}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1b19;--card:#262624;--tx:#eeede8;--mut:#98968f;--bd:#3a3a37}}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx);height:100dvh;display:flex;flex-direction:column}
+header{padding:8px 10px;border-bottom:1px solid var(--bd);display:flex;gap:6px;align-items:center;background:var(--card)}
+header h1{font-size:16px;margin:0;flex:1}
+button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:6px 10px;border-radius:8px;cursor:pointer}
+button.p,button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+input,textarea,select{font:inherit;width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
+input[type=checkbox]{width:auto}
+nav{display:flex;gap:6px;padding:6px 10px;background:var(--card);border-bottom:1px solid var(--bd)}nav button{flex:1;padding:6px 2px}
+main{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+.tab{display:none;flex:1;flex-direction:column;min-height:0}.tab.on{display:flex}
+.pad{padding:12px;overflow-y:auto;flex:1}
+#chat{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:760px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--bd);white-space:pre-wrap;word-wrap:break-word}
+.m b{display:block;font-size:12px;margin-bottom:2px}
+.m.u{align-self:flex-end;background:var(--acc);color:#fff;border-color:var(--acc)}
+.m.err{color:#c0392b}
+#bar{padding:10px;border-top:1px solid var(--bd);background:var(--card);display:flex;gap:8px;align-items:flex-end}
+#bar textarea{resize:none;height:44px}
+#drw{display:none;position:absolute;left:0;top:0;bottom:0;width:85%;max-width:340px;background:var(--card);border-right:1px solid var(--bd);z-index:5;flex-direction:column;padding:10px;gap:8px;overflow-y:auto}
+.ai{border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+small{color:var(--mut)}
+</style>
+</head>
+<body>
+<header><button onclick="tgD()">☰</button><h1>🧠 Chat Multi-IA</h1><button onclick="newC()">➕</button></header>
+<nav>
+<button class="on" onclick="show('chat',this)">💬 Chat</button>
+<button onclick="show('mem',this)">🗄️ Memória</button>
+<button onclick="show('help',this)">🧑‍🏫 Ajudantes</button>
+<button onclick="show('cfg',this)">⚙️ Config</button>
+</nav>
+<main>
+<div id="drw"><b>Conversas</b><button class="p" onclick="newC()">➕ Nova conversa</button><div id="cl"></div></div>
+<section id="t_chat" class="tab on"><div id="chat"></div><div id="bar"><textarea id="inp" placeholder="Escreva para o grupo..."></textarea><button class="p" id="go" onclick="send()">Enviar</button></div></section>
+<section id="t_mem" class="tab"><div class="pad" id="mbox"></div></section>
+<section id="t_help" class="tab"><div class="pad" id="hbox"></div></section>
+<section id="t_cfg" class="tab"><div class="pad" id="cbox"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
+const DEFR="Não invente fatos: se não souber, diga. Nunca peça nem repita chaves de API ou senhas. Seja respeitoso.";
+const BASE={
+gemini:{n:"Gemini",m:"gemini-flash-latest"},
+groq:{n:"Groq",m:"openai/gpt-oss-20b",u:"https://api.groq.com/openai/v1/chat/completions"},
+mistral:{n:"Mistral",m:"mistral-small-latest",u:"https://api.mistral.ai/v1/chat/completions"},
+openrouter:{n:"OpenRouter",m:"openrouter/free",u:"https://openrouter.ai/api/v1/chat/completions"},
+cerebras:{n:"Cerebras",m:"llama3.1-8b",u:"https://api.cerebras.ai/v1/chat/completions"}
+};
+const DEFH=[
+{id:"h1",n:"Mestre de Jogos",t:"Ajude a criar jogos simples para celular: regras claras, pontuação, controles por toque e partidas rápidas."},
+{id:"h2",n:"Mestre de Magias",t:"Ajude a inventar magias de fantasia, cada uma com nome, efeito, custo, limite e fraqueza."},
+{id:"h3",n:"Revisor de Código",t:"Revise códigos HTML e JavaScript: aponte erros e riscos e entregue a versão corrigida."},
+{id:"n1",n:"Roteirista de Missões",t:"Crie missões, diálogos curtos e objetivos claros, com começo, meio e fim."},
+{id:"n2",n:"Designer de Níveis",t:"Projete fases simples: obstáculos, inimigos e itens, com dificuldade que cresce aos poucos."},
+{id:"n3",n:"Artista Visual",t:"Sugira paleta, estilo e efeitos usando só CSS, formas e emojis."},
+{id:"n4",n:"Balanceador",t:"Ajuste vida, dano, velocidade e recompensas, usando números."},
+{id:"n5",n:"Som e Efeitos",t:"Crie sons simples com WebAudio e feedback de toque e vibração."},
+{id:"n6",n:"Mestre 3D",t:"Ajude em jogos 3D: câmera, luz, movimento, colisão e desempenho no celular."},
+{id:"n7",n:"Testador de Jogo",t:"Procure formas de quebrar o jogo e proponha a correção."}
+];
+let CFG={},CV={list:[],cur:null},AIS={};
+try{CFG=JSON.parse(localStorage.getItem("cfg")||"{}")}catch(e){}
+try{CV=JSON.parse(localStorage.getItem("v6conv"))||CV}catch(e){}
+const H=()=>CFG.helpers||DEFH;
+function persist(){try{localStorage.setItem("cfg",JSON.stringify(CFG))}catch(e){}}
+function saveConv(){try{localStorage.setItem("v6conv",JSON.stringify(CV))}catch(e){}}
+function build(){AIS={...BASE};(CFG.custom||[]).forEach(c=>AIS[c.id]={n:c.n,m:c.m,u:c.u})}
+const act=()=>Object.keys(AIS).filter(k=>CFG[k]?.on!==false&&CFG[k]?.key);
+function co(){const L=act();return L.includes(CFG.coord)?CFG.coord:L[0]}
+function cur(){let c=CV.list.find(x=>x.id==CV.cur);if(!c){c={id:"c"+Date.now(),title:"Nova conversa",h:[]};CV.list.unshift(c);CV.cur=c.id}return c}
+function show(id,b){
+document.querySelectorAll(".tab").forEach(t=>t.classList.remove("on"));$("t_"+id).classList.add("on");
+document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));b.classList.add("on");
+$("drw").style.display="none";
+if(id=="mem")drawMem();if(id=="help")drawHelp();if(id=="cfg")drawCfg();
+}
+const goChat=()=>show("chat",document.querySelector("nav button"));
+function tgD(){const d=$("drw");d.style.display=d.style.display=="flex"?"none":"flex";drawCl()}
+function drawCl(){$("cl").innerHTML=CV.list.map(c=>`<div class="row" style="margin-bottom:6px"><button style="flex:1;text-align:left;${c.id==CV.cur?"border-color:var(--acc)":""}" onclick="openC('${c.id}')">${esc(c.title)}</button><button onclick="delC('${c.id}')">✕</button></div>`).join("")}
+function openC(id){CV.cur=id;saveConv();render();goChat()}
+function delC(id){if(!confirm("Apagar esta conversa?"))return;CV.list=CV.list.filter(c=>c.id!=id);if(CV.cur==id)CV.cur=null;cur();saveConv();render();drawCl()}
+function newC(){CV.cur=null;cur();saveConv();render();goChat()}
+function add(who,txt,cls=""){
+const d=document.createElement("div");d.className="m "+cls;
+const b=document.createElement("b");b.textContent=who;d.append(b,document.createTextNode(txt));
+$("chat").append(d);$("chat").scrollTop=1e9;return d;
+}
+function render(){$("chat").innerHTML="";cur().h.forEach(m=>add(m.who=="Humano"?"Você":m.who,m.txt,m.who=="Humano"?"u":""))}
+function tr(cv){return cv.h.slice(-40).map(m=>`[${m.who}]: ${m.txt}`).join("\n\n").slice(-12000)}
+function sysFor(k){
+const on=CFG.hon||["h1"],hs=H().filter(h=>on.includes(h.id)&&h.t);
+const M=(CFG.mem||[]).filter(i=>i.k=="existente").slice(-15).map(i=>"- "+i.t+": "+String(i.c).replace(/\s+/g," ").slice(0,300)).join("\n");
+const others=act().filter(x=>x!=k).map(x=>AIS[x].n).join(", ");
+const st=CFG.style=="longo"?"":"Fale casual e curto, no máximo 5 frases, sem formalidade.";
+return `Você é ${AIS[k].n}, em um chat em grupo com um humano e outras IAs (${others||"nenhuma"}). Cada IA responde uma vez por mensagem, de forma independente. Objetivo do projeto: ${CFG.goal||"ajudar no que o humano pedir"}. ${st} Regras: ${DEFR}${hs.length?"\nAJUDANTES ATIVOS (siga todos): "+hs.map(h=>h.n+": "+h.t).join(" | "):""}${CFG.brief?"\nMEMÓRIA DO PROJETO (resumo vivo, não contradiga):\n"+CFG.brief:""}${M?"\nCOISAS QUE JÁ EXISTEM:\n"+M:""}\nResponda em português, sem prefixar seu nome.`;
+}
+function err(j,r){return j?.error?.message||(typeof j?.error=="string"?j.error:"")||j?.message||JSON.stringify(j).slice(0,250)||("HTTP "+r.status)}
+async function raw(k,sys,user){
+const c=CFG[k];let r,j;
+if(k=="gemini"){
+const b={systemInstruction:{parts:[{text:sys}]},contents:[{role:"user",parts:[{text:user}]}]};
+if(CFG.web)b.tools=[{google_search:{}}];
+r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${c.model}:generateContent?key=${c.key}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)});
+j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(err(j,r));
+return j.candidates[0].content.parts.map(p=>p.text||"").join("");
+}
+r=await fetch(AIS[k].u,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+c.key},body:JSON.stringify({model:c.model,messages:[{role:"system",content:sys},{role:"user",content:user}]})});
+j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(err(j,r));
+return j.choices[0].message.content;
+}
+async function send(){
+const t=$("inp").value.trim();if(!t)return;
+const L=act();if(!L.length){show("cfg",document.querySelectorAll("nav button")[3]);alert("Adicione uma chave de API.");return}
+const cv=cur();cv.h.push({who:"Humano",txt:t});
+if(cv.title=="Nova conversa")cv.title=t.slice(0,30);
+$("inp").value="";add("Você",t,"u");saveConv();$("go").disabled=true;
+const T=tr(cv);
+await Promise.all(L.map(async k=>{
+const d=add(AIS[k].n,"pensando...");
+try{const a=await raw(k,sysFor(k),"Conversa até agora:\n\n"+T+"\n\nResponda à última mensagem do humano.");d.lastChild.textContent=a;cv.h.push({who:AIS[k].n,txt:a})}
+catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err")}
+}));
+saveConv();$("go").disabled=false;
+if(CFG.auto!==false)upBrief();
+}
+async function upBrief(show_){
+const k=co();if(!k){if(show_)alert("Adicione uma chave de API.");return}
+try{
+const a=await raw(k,"Você é o arquivista do projeto. Escreva em português.","Resumo atual:\n"+(CFG.brief||"(vazio)")+"\n\nConversa:\n"+tr(cur()).slice(-5000)+"\n\nAtualize o resumo do projeto em até 12 linhas curtas: decisões, nomes, regras, o que já foi feito e o que falta. Mantenha o que já estava e junte o novo. Responda só com o resumo.");
+CFG.brief=a.trim().slice(0,3000);persist();
+if($("brief"))$("brief").value=CFG.brief;
+if(show_)alert("Memória atualizada!");
+}catch(e){if(show_)alert("Erro: "+e.message)}
+}
+function drawMem(){
+const M=CFG.mem||[];
+$("mbox").innerHTML=`<b>🧠 Memória viva do projeto</b><br><small>As IAs recebem isso em toda mensagem. Edite à vontade.</small><textarea id="brief" rows="8">${esc(CFG.brief||"")}</textarea>
+<div class="row"><button class="p" onclick="CFG.brief=$('brief').value;persist();alert('Salvo!')">Salvar</button><button onclick="upBrief(true)">🧠 Atualizar agora</button></div>
+<label><input type="checkbox" ${CFG.auto!==false?"checked":""} onchange="CFG.auto=this.checked;persist()"> Atualizar sozinha depois de cada resposta</label><p></p>
+<b>📌 Coisas que já existem</b>
+<div class="ai"><input id="mt" placeholder="Título"><textarea id="mc" rows="3" placeholder="Regras, nomes, personagens..."></textarea><button onclick="addMem()">Guardar</button></div>
+${M.map((i,x)=>`<div class="ai"><b>${esc(i.t)}</b><div style="white-space:pre-wrap;font-size:13px;max-height:120px;overflow:auto">${esc(i.c)}</div><button onclick="delMem(${x})">🗑️</button></div>`).join("")}
+<p></p><b>💾 Backup</b><div class="row"><button onclick="bk()">⬇️ Baixar</button></div>
+<textarea id="rs" rows="3" placeholder="Cole aqui o backup para restaurar"></textarea><button onclick="rest()">⬆️ Restaurar</button>`;
+}
+function addMem(){const t=$("mt").value.trim(),c=$("mc").value.trim();if(!t||!c){alert("Preencha título e conteúdo.");return}(CFG.mem=CFG.mem||[]).push({id:"m"+Date.now(),t:t,k:"existente",c:c});persist();drawMem()}
+function delMem(i){CFG.mem=(CFG.mem||[]).filter((_,x)=>x!=i);persist();drawMem()}
+function bk(){const o={mem:CFG.mem,brief:CFG.brief,helpers:CFG.helpers,hon:CFG.hon,goal:CFG.goal,conv:CV};const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"}));a.download="backup-multi-ia.json";a.click()}
+function rest(){try{const o=JSON.parse($("rs").value);["mem","brief","helpers","hon","goal"].forEach(k=>{if(o[k]!==undefined)CFG[k]=o[k]});if(o.conv)CV=o.conv;persist();saveConv();render();drawMem();alert("Restaurado!")}catch(e){alert("Backup inválido.")}}
+function drawHelp(){
+const on=CFG.hon||["h1"];
+$("hbox").innerHTML=`<small>Marque quantos quiser: todos os marcados valem para todas as IAs ao mesmo tempo.</small><p></p>`+H().map((h,i)=>`<div class="ai"><label><input type="checkbox" ${on.includes(h.id)?"checked":""} onchange="togH('${h.id}',this.checked)"> ativo</label><input value="${esc(h.n)}" onchange="edH(${i},'n',this.value)"><textarea rows="3" onchange="edH(${i},'t',this.value)">${esc(h.t)}</textarea><button onclick="delH(${i})">🗑️</button></div>`).join("")+`<button onclick="addH()">➕ Novo ajudante</button>`;
+}
+function togH(id,v){const a=(CFG.hon||["h1"]).filter(x=>x!=id);if(v)a.push(id);CFG.hon=a;persist()}
+function edH(i,f,v){CFG.helpers=H().slice();CFG.helpers[i]={...CFG.helpers[i],[f]:v};persist()}
+function delH(i){CFG.helpers=H().filter((_,x)=>x!=i);persist();drawHelp()}
+function addH(){CFG.helpers=H().concat([{id:"h"+Date.now(),n:"Novo ajudante",t:""}]);persist();drawHelp()}
+function drawCfg(){
+$("cbox").innerHTML=`<small>As chaves ficam só neste navegador.</small><p></p>
+<b>Objetivo do projeto</b><textarea id="goal" rows="2">${esc(CFG.goal||"")}</textarea><p></p>
+<b>Jeito de falar</b><select id="sty"><option value="curto">Casual e curto</option><option value="longo">Detalhado</option></select><p></p>
+<b>IA que atualiza a memória</b><select id="coord">${Object.keys(AIS).map(k=>`<option value="${k}" ${CFG.coord==k?"selected":""}>${esc(AIS[k].n)}</option>`).join("")}</select><p></p>
+<label><input type="checkbox" id="web" ${CFG.web?"checked":""}> 🔎 Gemini pesquisa na internet (pode gastar mais limite)</label><p></p>
+${Object.entries(AIS).map(([k,a])=>{const c=CFG[k]||{};return `<div class="ai"><label><input type="checkbox" id="on_${k}" ${c.on!==false?"checked":""}> <b>${esc(a.n)}</b></label><input id="key_${k}" type="password" placeholder="Chave de API" value="${esc(c.key||"")}"><input id="mod_${k}" placeholder="Modelo" value="${esc(c.model||a.m)}"></div>`}).join("")}
+<div class="ai"><b>➕ Adicionar IA nova</b><input id="nn" placeholder="Nome"><input id="nu" placeholder="Endereço (termina em /chat/completions)"><input id="nm" placeholder="Modelo"><button onclick="addAI()">Adicionar</button></div>
+<button class="p" onclick="saveCfg()">Salvar</button>`;
+$("sty").value=CFG.style||"curto";
+}
+function saveCfg(q){
+for(const k in AIS){const o=$("on_"+k);if(o)CFG[k]={...(CFG[k]||{}),on:o.checked,key:$("key_"+k).value.trim(),model:$("mod_"+k).value.trim()||AIS[k].m}}
+CFG.goal=$("goal").value;CFG.style=$("sty").value;CFG.coord=$("coord").value;CFG.web=$("web").checked;persist();
+if(q!==true)alert("Salvo!");
+}
+function addAI(){
+const n=$("nn").value.trim(),u=$("nu").value.trim(),m=$("nm").value.trim();
+if(!n||!u||!m){alert("Preencha nome, endereço e modelo.");return}
+saveCfg(true);(CFG.custom=CFG.custom||[]).push({id:"c"+Date.now(),n:n,u:u,m:m});persist();build();drawCfg();
+}
+build();render();cur();
+if(!act().length)show("cfg",document.querySelectorAll("nav button")[3]);
+</script>
+<script>
+(function(){
+const F=String.fromCharCode(96).repeat(3);
+const css=document.createElement("style");
+css.textContent="nav{flex-wrap:wrap}nav button{flex:1 1 22%}.tl{padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--card);border-bottom:1px solid var(--bd)}.tl textarea{height:90px;font-family:monospace;font-size:13px}.tab iframe{flex:1;border:0;background:#fff;width:100%;min-height:240px}.fsx{position:fixed!important;inset:0;width:100%!important;height:100%!important;z-index:99;background:#000}#fq{display:none;position:fixed;top:10px;right:10px;z-index:100;background:#c96442;color:#fff;border:0}";
+document.head.appendChild(css);
+const mk=(t,f)=>{const b=document.createElement("button");b.textContent=t;b.onclick=f;return b};
+const hd=document.querySelector("header"),nav=document.querySelector("nav"),main=document.querySelector("main");
+hd.append(mk("📌",resumo),mk("📋",copiar),mk("🧹",limpar));
+async function resumo(){
+ const k=co();if(!k){alert("Adicione uma chave de API.");return}
+ const cv=cur();if(!cv.h.length){alert("Converse um pouco antes.");return}
+ const d=add(AIS[k].n+" · Resumo","resumindo...");
+ try{const a=await raw(k,sysFor(k),"Conversa:\n\n"+tr(cv)+"\n\nVocê é o coordenador. Entregue o RESUMO FINAL em tópicos curtos, com os próximos passos.");d.lastChild.textContent=a;cv.h.push({who:AIS[k].n,txt:a});saveConv()}
+ catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err")}
+}
+async function copiar(){
+ const t=cur().h.map(m=>"["+m.who+"]: "+m.txt).join("\n\n");
+ if(!t){alert("Nada para copiar.");return}
+ try{await navigator.clipboard.writeText(t);alert("Conversa copiada!")}catch(e){prompt("Copie:",t)}
+}
+function limpar(){if(confirm("Limpar esta conversa?")){cur().h=[];saveConv();render()}}
+let fc=null;const q=mk("✕ Sair",fo);q.id="fq";document.body.appendChild(q);
+function fo(){if(fc){fc.classList.remove("fsx");fc=null}q.style.display="none";try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}}
+function fs(f){fo();fc=f;f.classList.add("fsx");q.style.display="block";try{const p=f.requestFullscreen&&f.requestFullscreen();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+function fill(){const o=act().map(k=>'<option value="'+k+'">'+esc(AIS[k].n)+'</option>').join("")||"<option value=''>Sem IA com chave</option>";["gai","dai"].forEach(i=>$(i).innerHTML=o)}
+function tab(id,label,html){
+ const b=mk(label,()=>{show(id,b);fill()});nav.appendChild(b);
+ const s=document.createElement("section");s.id="t_"+id;s.className="tab";s.innerHTML=html;main.appendChild(s);
+}
+const ext=a=>{const m=a.match(new RegExp(F+"[a-zA-Z]*\\s*([\\s\\S]*?)"+F));return m?m[1].trim():a.replace(/^\s*```[a-zA-Z]*\s*/,"").replace(/```[\s\S]*$/,"").trim()};
+const ask=(k,x,u)=>raw(k,sysFor(k)+" "+x,u);
+const rf=(f,c)=>{f.removeAttribute("src");f.setAttribute("sandbox","allow-scripts");f.srcdoc=c};
+tab("sub","🧠 Subagentes",'<div class="tl"><b>Tarefa para os subagentes</b><textarea id="st" style="height:80px;font-family:inherit" placeholder="Ex: 3 personagens, 5 magias e uma história curta"></textarea><div class="row"><button class="p" id="s1">▶ Dividir e executar</button><button id="s2">📌 Guardar na memória</button></div><small>O coordenador divide em até 4 partes, as IAs fazem ao mesmo tempo e ele junta.</small></div><div class="pad" id="sl"></div>');
+tab("game","🎮 Pré-jogo",'<div class="tl"><b>Descreva o jogo ou a mudança</b><textarea id="gd" style="height:70px;font-family:inherit" placeholder="Ex: jogo de magia de fogo contra slimes"></textarea><select id="gai"></select><div class="row"><button class="p" id="g1">✨ Criar</button><button id="g2">🔧 Melhorar</button><button id="g3">▶ Rodar</button><button id="g4">⛶ Tela cheia</button><button id="g5">🛠️ Enviar p/ Dev</button></div><small id="gs"></small><textarea id="gc" placeholder="O código aparece aqui. Pode editar."></textarea></div><iframe id="gf" sandbox="allow-scripts" allow="fullscreen"></iframe>');
+tab("dev","🛠️ Dev",'<div class="tl"><div class="row"><select id="dai" style="flex:1"></select><select id="dm" style="flex:1"><option value="gd">GDScript (Godot 4)</option><option value="html">HTML/JS (jogo web)</option><option value="fix">Corrigir meu código</option></select></div><textarea id="dt" style="height:70px;font-family:inherit" placeholder="Ex: personagem 2D que pula e coleta moedas"></textarea><div class="row"><button class="p" id="d1">✨ Gerar</button><button id="d2">🔍 Revisar com outra IA</button></div><small id="ds"></small><textarea id="do" placeholder="O código aparece aqui."></textarea><div class="row"><button id="d3">▶ Rodar (HTML)</button><button id="d4">⛶ Tela cheia</button><button id="d5">⬇️ Baixar</button><button id="d6">📋 Copiar</button></div><input id="du" placeholder="Link do jogo Godot exportado (https://...)"><button id="d7">Carregar jogo</button></div><iframe id="df" sandbox="allow-scripts" allow="fullscreen"></iframe>');
+let LS="";
+$("s1").onclick=async()=>{
+ const t=$("st").value.trim();if(!t)return;
+ const L=act(),c=co();if(!c){alert("Adicione uma chave de API.");return}
+ const lg=$("sl");lg.innerHTML="";LS="";
+ const line=(n,x)=>{const d=document.createElement("div");d.className="m";const b=document.createElement("b");b.textContent=n;d.append(b,document.createTextNode(x));lg.append(d);return d};
+ $("s1").disabled=true;const d0=line(AIS[c].n+" · coordenador","dividindo...");
+ try{
+  const a=await ask(c,"","Divida esta tarefa em no máximo 4 subtarefas independentes. Responda SOMENTE com uma lista JSON de textos curtos. Tarefa: "+t);
+  const P=JSON.parse(a.match(/\[[\s\S]*\]/)[0]).slice(0,4).map(String);
+  d0.lastChild.textContent=P.map((p,i)=>(i+1)+". "+p).join("\n");
+  const R=await Promise.all(P.map(async(p,i)=>{
+   const k=L[i%L.length],d=line(AIS[k].n+" · parte "+(i+1),"trabalhando...");
+   try{const r=await ask(k,"Seja objetivo.","Faça só esta subtarefa:\n"+p+"\n\n(Tarefa geral: "+t+")");d.lastChild.textContent=r;return "Parte "+(i+1)+":\n"+r}
+   catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err");return ""}
+  }));
+  const ok=R.filter(Boolean);
+  if(ok.length){const d=line(AIS[c].n+" · coordenador","juntando...");LS=await ask(c,"","Junte as partes em um resultado final organizado.\nTarefa: "+t+"\n\n"+ok.join("\n\n"));d.lastChild.textContent=LS}
+ }catch(e){d0.lastChild.textContent="Erro: "+e.message;d0.classList.add("err")}
+ $("s1").disabled=false;
+};
+$("s2").onclick=()=>{if(!LS){alert("Rode os subagentes antes.");return}(CFG.mem=CFG.mem||[]).push({id:"m"+Date.now(),t:"Subagentes: "+$("st").value.slice(0,30),k:"existente",c:LS});persist();alert("Guardado na memória!")};
+const SG="Você cria mini-jogos em um único arquivo HTML, com CSS e JavaScript embutidos, sem bibliotecas externas, que funcionem bem em celular com toque. Responda só com o código em um bloco de código html.";
+async function mg(imp){
+ const k=$("gai").value,d=$("gd").value.trim(),old=$("gc").value.trim();
+ if(!k){alert("Adicione uma chave de API e salve.");return}
+ if(!d){alert("Descreva o jogo.");return}
+ $("gs").textContent="Criando, aguarde...";
+ try{const a=await ask(k,SG,imp&&old?"Código atual:\n"+old+"\n\nMude assim: "+d:"Crie este jogo: "+d);const c=ext(a);$("gc").value=c;rf($("gf"),c);$("gs").textContent="Pronto! Teste abaixo."}
+ catch(e){$("gs").textContent="Erro: "+e.message}
+}
+$("g1").onclick=()=>mg(false);$("g2").onclick=()=>mg(true);
+$("g3").onclick=()=>rf($("gf"),$("gc").value);$("g4").onclick=()=>fs($("gf"));
+$("g5").onclick=()=>{$("do").value=$("gc").value;alert("Enviado para a aba Dev.")};
+const DS={gd:"Você é especialista em Godot 4 e GDScript (@export, @onready, signal.connect, CharacterBody2D). Responda só com o código GDScript em um bloco de código e, depois, em até 3 linhas, em qual nó anexar o script.",html:SG,fix:"Você revisa e corrige código. Liste em até 5 linhas os erros e entregue a versão corrigida completa em um bloco de código."};
+async function dv(k,x,u){
+ $("ds").textContent="Trabalhando...";
+ try{const a=await ask(k,"Você só trabalha com código e testes de jogo. "+x,u);const c=ext(a);if(c)$("do").value=c;$("ds").textContent=a.replace(new RegExp(F+"[\\s\\S]*?"+F,"g"),"").trim().slice(0,300)||"Pronto!"}
+ catch(e){$("ds").textContent="Erro: "+e.message}
+}
+$("d1").onclick=()=>{
+ const k=$("dai").value,t=$("dt").value.trim(),m=$("dm").value,old=$("do").value.trim();
+ if(!k){alert("Adicione uma chave de API e salve.");return}
+ if(!t){alert("Descreva o que quer.");return}
+ dv(k,DS[m],(m=="fix"||old)&&old?"Código atual:\n"+old+"\n\nPedido: "+t:"Pedido: "+t);
+};
+$("d2").onclick=()=>{
+ const c=$("do").value.trim();if(!c){alert("Gere ou cole um código antes.");return}
+ const L=act(),u=$("dai").value,k=L.filter(x=>x!=u)[0]||u;
+ if(!k){alert("Adicione uma chave de API.");return}
+ dv(k,DS.fix,"Você é o testador. Procure erros e casos que quebram o jogo. Código:\n"+c);
+};
+$("d3").onclick=()=>{if($("dm").value=="gd"){alert("GDScript não roda aqui. Baixe e use no Godot.");return}rf($("df"),$("do").value)};
+$("d4").onclick=()=>fs($("df"));
+$("d5").onclick=()=>{
+ const c=$("do").value;if(!c){alert("Nada para baixar.");return}
+ const m=$("dm").value,a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([c],{type:"text/plain"}));a.download=m=="gd"?"script.gd":m=="html"?"jogo.html":"codigo.txt";a.click();
+};
+$("d6").onclick=async()=>{const c=$("do").value;if(!c)return;try{await navigator.clipboard.writeText(c);alert("Copiado!")}catch(e){prompt("Copie:",c)}};
+$("d7").onclick=()=>{
+ const u=$("du").value.trim();if(!/^https:\/\//.test(u)){alert("Cole um link que comece com https://");return}
+ const f=$("df");f.removeAttribute("srcdoc");f.setAttribute("sandbox","allow-scripts allow-same-origin allow-pointer-lock allow-popups");f.src=u;
+};
+})();
+                                                                                                        </script></body>
+</html>
