@@ -1634,6 +1634,101 @@ if(!activeAIs().length)showTab("cfg");
 
 })();
 </script>
-<!-- FIM DA V6.1 --></body>
+<!-- FIM DA V6.1 -->
+
+<style>
+#skillsBox {
+  background: var(--card, #202020);
+  padding: 14px;
+  margin: 15px;
+  border-radius: 12px;
+  border: 1px solid #7775;
+}
+#skillsBox textarea {
+  width: 100%;
+  min-height: 130px;
+  margin: 10px 0;
+  padding: 10px;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+#skillsBox button {
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+</style>
+
+<section id="skillsBox">
+  <h3>🧠 Skills individuais das IAs</h3>
+  <p>Escolha uma IA e configure suas habilidades.</p>
+
+  <select id="skillAI" style="width:100%;padding:10px">
+  </select>
+
+  <textarea id="skillText"
+    placeholder="Escreva as habilidades e instruções desta IA..."></textarea>
+
+  <button onclick="saveAISkills()">
+    💾 Salvar Skills
+  </button>
+
+  <span id="skillStatus"></span>
+</section>
+
+<script>
+CFG.skillsByAI ||= {};
+
+const skillAI = document.getElementById("skillAI");
+const skillText = document.getElementById("skillText");
+
+function loadSkillAI() {
+  skillAI.innerHTML = "";
+
+  Object.keys(AI).forEach(key => {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = AI[key].name || key;
+    skillAI.appendChild(option);
+  });
+
+  showAISkills();
+}
+
+function showAISkills() {
+  skillText.value =
+    CFG.skillsByAI[skillAI.value] || "";
+}
+
+function saveAISkills() {
+  CFG.skillsByAI[skillAI.value] =
+    skillText.value.trim();
+
+  persistConfig();
+
+  document.getElementById("skillStatus")
+    .textContent = "✅ Skills salvas!";
+}
+
+skillAI.addEventListener("change", showAISkills);
+
+// Integra as Skills ao prompt individual de cada IA.
+const originalSystemPrompt = systemPrompt;
+
+systemPrompt = function(key) {
+  let prompt = originalSystemPrompt(key);
+  const skills = CFG.skillsByAI?.[key];
+
+  if (skills) {
+    prompt += "\n\nSKILLS EXCLUSIVAS DESTA IA:\n" + skills;
+  }
+
+  return prompt;
+};
+
+loadSkillAI();
+</script>
+</body>
 </html>
 
