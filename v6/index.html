@@ -197,7 +197,7 @@ let REQUESTS = new Set();
 
 function loadJSON(key,fallback){try{const value=JSON.parse(localStorage.getItem(key)||"null");return value&&typeof value==="object"?value:fallback}catch{return fallback}}
 function persistConfig(){
-  // API keys are deliberately excluded from persistent browser storage.
+  // As chaves de API ficam de fora do armazenamento do navegador de propósito.
   const safe = {...CFG};
   Object.keys(BASE).forEach(k=>{if(safe[k]){safe[k]={...safe[k]};delete safe[k].key}});
   (safe.custom||[]).forEach(c=>{if(safe[c.id]){safe[c.id]={...safe[c.id]};delete safe[c.id].key}});
@@ -313,10 +313,10 @@ async function sendMessage(){
   const list=activeAIs();if(!list.length){alert("Configure pelo menos uma IA e informe sua chave de API.");showTab("cfg");return}
   const c=currentConversation();c.messages.push({who:"Humano",text});
   if(c.title==="Nova conversa")c.title=text.slice(0,36);
-   $("messageInput").value="";addMessage("Você",text,"user");saveConversations();renderConversationList();
+  $("messageInput").value="";addMessage("Você",text,"user");saveConversations();renderConversationList();
   $("sendBtn").disabled=true;
   const context=transcript(c);
-  const results=await Promise.all(list.map(async key=>{
+  await Promise.all(list.map(async key=>{
     const body=addMessage(AI[key].name,"Pensando...");
     try{
       const answer=await callAI(key,systemPrompt(key),"Conversa até agora:\n\n"+context+"\n\nResponda à última mensagem do humano.");
@@ -458,7 +458,6 @@ function addCustomAI(){
   AI[id]={name,url,model};
   persistConfig();drawConfig();fillAISelects();
 }
-function saveConfigKeysFromInputs(){/* keys are captured immediately by each password input */ }
 function downloadFile(filename,content,type="application/octet-stream"){
   const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);
   const a=document.createElement("a");a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
@@ -969,7 +968,7 @@ if(!activeAIs().length)showTab("cfg");
     }
   };
 
-  // Backup também guarda as novas configurações.
+  // Backup também guarda as novas configurações (inclusive as Skills).
   downloadBackup = function () {
     const backup = {
       config: {
@@ -988,7 +987,8 @@ if(!activeAIs().length)showTab("cfg");
         groupRules: CFG.groupRules,
         teamCommander: CFG.teamCommander,
         teamManager: CFG.teamManager,
-        teamWorkers: CFG.teamWorkers
+        teamWorkers: CFG.teamWorkers,
+        skillsByAI: CFG.skillsByAI
       },
       conversations: CONV
     };
@@ -1010,7 +1010,7 @@ if(!activeAIs().length)showTab("cfg");
         "goal", "style", "projectBrief", "memoryItems", "helpers",
         "enabledHelpers", "subagents", "custom", "coordinator",
         "geminiSearch", "autoBrief", "rounds", "groupRules",
-        "teamCommander", "teamManager", "teamWorkers"
+        "teamCommander", "teamManager", "teamWorkers", "skillsByAI"
       ].forEach(key => {
         if (config[key] !== undefined) CFG[key] = config[key];
       });
@@ -1046,7 +1046,8 @@ if(!activeAIs().length)showTab("cfg");
 
   persistConfig();
 })();
-           </script>
+</script>
+
 <!-- CHAT MULTI-IA V6.1 — PARTE 2/2 -->
 <script>
 (function () {
@@ -1551,6 +1552,17 @@ if(!activeAIs().length)showTab("cfg");
     }
   };
 
+  // Os botões foram ligados à versão antiga das funções; religa para as novas (com imagens).
+  $("generateDev").onclick = generateDev;
+  $("reviewDev").onclick = reviewDev;
+  $("createGame").onclick = () => createOrImproveGame(false);
+  $("improveGame").onclick = () => createOrImproveGame(true);
+  $("runSubagents").onclick = runSubagentTeam;
+  $("sendBtn").onclick = sendMessage;
+  $("messageInput").onkeydown = e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  };
+
   // Enviar as referências visuais do Pré-jogo para a área Dev.
   const originalSendGameToDev = $("sendGameToDev").onclick;
 
@@ -1636,125 +1648,74 @@ if(!activeAIs().length)showTab("cfg");
 </script>
 <!-- FIM DA V6.1 -->
 
-<style>
-#skillsBox {
-  background: var(--card, #202020);
-  padding: 14px;
-  margin: 15px;
-  border-radius: 12px;
-  border: 1px solid #7775;
-}
-#skillsBox textarea {
-  width: 100%;
-  min-height: 130px;
-  margin: 10px 0;
-  padding: 10px;
-  border-radius: 8px;
-  box-sizing: border-box;
-}
-#skillsBox button {
-  padding: 10px 15px;
-  border: 0;
-  border-radius: 8px;
-  cursor: pointer;
-}
-</style>
-
-<section id="skillsBox">
-  <h3>🧠 Skills individuais das IAs</h3>
-  <p>Escolha uma IA e configure suas habilidades.</p>
-
-  <select id="skillAI" style="width:100%;padding:10px">
-  </select>
-
-  <textarea id="skillText"
-    placeholder="Escreva as habilidades e instruções desta IA..."></textarea>
-
-  <button onclick="saveAISkills()">
-    💾 Salvar Skills
-  </button>
-
-  <span id="skillStatus"></span>
-</section>
-
+<!-- SKILLS + BASE44: agora ficam dentro da aba ⚙️ Config -->
 <script>
-CFG.skillsByAI ||= {};
+(function () {
+  "use strict";
 
-const skillAI = document.getElementById("skillAI");
-const skillText = document.getElementById("skillText");
+  CFG.skillsByAI = CFG.skillsByAI || {};
 
-function loadSkillAI() {
-  skillAI.innerHTML = "";
+  // Integra as Skills ao prompt individual de cada IA.
+  const prevSystemPrompt = systemPrompt;
+  systemPrompt = function (key) {
+    let prompt = prevSystemPrompt(key);
+    const skills = CFG.skillsByAI?.[key];
+    if (skills) prompt += "\n\nSKILLS EXCLUSIVAS DESTA IA:\n" + skills;
+    return prompt;
+  };
 
-  Object.keys(AI).forEach(key => {
-    const option = document.createElement("option");
-    option.value = key;
-    option.textContent = AI[key].name || key;
-    skillAI.appendChild(option);
-  });
+  const prevDrawConfig = drawConfig;
+  drawConfig = function () {
+    prevDrawConfig();
 
-  showAISkills();
-}
+    // 1) Base44 dentro do painel "Adicionar IA".
+    const addButton = $("addCustomAI");
+    const addPanel = addButton && addButton.closest(".panel");
+    if (addPanel) {
+      const card = document.createElement("div");
+      card.id = "base44-dev";
+      card.style.cssText = "margin-top:10px;padding:12px;border:1px solid var(--bd);border-radius:10px;display:flex;flex-direction:column;gap:6px";
+      card.innerHTML =
+        "<b>🚀 Base44 — Assistente de Código</b>" +
+        "<small>Abra o Base44 para desenvolver e melhorar seus projetos.</small>" +
+        '<a href="https://base44.com/" target="_blank" rel="noopener noreferrer" ' +
+        'style="display:inline-block;align-self:flex-start;padding:10px 16px;background:#7957ff;color:#fff;border-radius:9px;text-decoration:none;font-weight:bold">Abrir Base44</a>';
+      addPanel.append(card);
+    }
 
-function showAISkills() {
-  skillText.value =
-    CFG.skillsByAI[skillAI.value] || "";
-}
+    // 2) Skills individuais das IAs.
+    const panel = document.createElement("div");
+    panel.className = "panel";
+    panel.id = "skillsBox";
+    panel.innerHTML =
+      "<b>🧠 Skills individuais das IAs</b>" +
+      "<small>Escolha uma IA e configure suas habilidades.</small>" +
+      '<select id="skillAI"></select>' +
+      '<textarea id="skillText" rows="5" placeholder="Escreva as habilidades e instruções desta IA..."></textarea>' +
+      '<button class="primary" id="saveSkills">💾 Salvar Skills</button>' +
+      '<small id="skillStatus"></small>';
+    $("configPanel").append(panel);
 
-function saveAISkills() {
-  CFG.skillsByAI[skillAI.value] =
-    skillText.value.trim();
+    const select = $("skillAI");
+    const text = $("skillText");
+    select.innerHTML = Object.keys(AI).map(k =>
+      `<option value="${escapeHTML(k)}">${escapeHTML(AI[k].name || k)}</option>`
+    ).join("");
 
-  persistConfig();
+    const showSkills = () => { text.value = CFG.skillsByAI[select.value] || ""; };
+    select.onchange = showSkills;
+    showSkills();
 
-  document.getElementById("skillStatus")
-    .textContent = "✅ Skills salvas!";
-}
+    $("saveSkills").onclick = () => {
+      CFG.skillsByAI[select.value] = text.value.trim();
+      persistConfig();
+      $("skillStatus").textContent = "✅ Skills salvas!";
+    };
+  };
 
-skillAI.addEventListener("change", showAISkills);
-
-// Integra as Skills ao prompt individual de cada IA.
-const originalSystemPrompt = systemPrompt;
-
-systemPrompt = function(key) {
-  let prompt = originalSystemPrompt(key);
-  const skills = CFG.skillsByAI?.[key];
-
-  if (skills) {
-    prompt += "\n\nSKILLS EXCLUSIVAS DESTA IA:\n" + skills;
-  }
-
-  return prompt;
-};
-
-loadSkillAI();
+  // Se a aba Config já estiver aberta quando o script rodar, redesenha.
+  if ($("tab-cfg").classList.contains("active")) drawConfig();
+})();
 </script>
-
-
-<div id="base44-dev" style="
-  margin:15px;
-  padding:16px;
-  border:1px solid #7775;
-  border-radius:12px;
-  background:#202020;
-  color:white;
-">
-  <h3>🚀 Base44 — Assistente de Código</h3>
-  <p>Abra o Base44 para desenvolver e melhorar seus projetos.</p>
-  <a href="https://base44.com/" target="_blank"
-     rel="noopener noreferrer"
-     style="
-       display:inline-block;
-       padding:11px 18px;
-       background:#7957ff;
-       color:white;
-       border-radius:9px;
-       text-decoration:none;
-       font-weight:bold;
-     ">
-    Abrir Base44
-  </a>
-</div>
 </body>
 </html>
-
