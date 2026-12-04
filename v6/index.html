@@ -627,6 +627,1013 @@ if(!Array.isArray(CFG.subagents))CFG.subagents=DEFAULT_SUBAGENTS;
 renderChat();renderConversationList();fillAISelects();
 if(!activeAIs().length)showTab("cfg");
 </script>
-</body>
+
+<!-- CHAT MULTI-IA V6.1 — PARTE 1/2 -->
+<script>
+(function () {
+  "use strict";
+
+  // Configurações novas: não apagam nem substituem as antigas.
+  CFG.rounds = Math.min(3, Math.max(1, Number(CFG.rounds) || 1));
+  CFG.groupRules = CFG.groupRules || "";
+  CFG.teamCommander = CFG.teamCommander || CFG.coordinator || "gemini";
+  CFG.teamManager = CFG.teamManager || CFG.coordinator || "gemini";
+  CFG.teamWorkers = Array.isArray(CFG.teamWorkers) ? CFG.teamWorkers : Object.keys(AI);
+
+  // Adiciona o ajudante criativo sem duplicar os ajudantes já existentes.
+  CFG.helpers = helpers().slice();
+  if (!CFG.helpers.some(h => h.id === "v61_ideas")) {
+    CFG.helpers.push({
+      id: "v61_ideas",
+      name: "Mestre de Magias e Ideias Criativas",
+      text: "Crie ideias originais para jogos, mundos, personagens, sistemas, magias, habilidades, itens, missões e mecânicas. Apresente possibilidades criativas e também explique como implementá-las."
+    });
+    CFG.enabledHelpers = (CFG.enabledHelpers || ["h1"]).concat(["v61_ideas"]);
+    persistConfig();
+  }
+
+  // Acrescenta regras às instruções existentes de todas as IAs.
+  const originalSystemPrompt = systemPrompt;
+  systemPrompt = function (key) {
+    return originalSystemPrompt(key) +
+      "\n\nREGRAS PERSONALIZADAS DO GRUPO:\n" +
+      (CFG.groupRules || "Respeite o objetivo do projeto e colabore com as outras IAs.") +
+      "\n\nFONTES E LINKS: quando apresentar informações factuais ou atuais, indique fontes confiáveis e prefira páginas oficiais ou documentação original. Nunca invente links, títulos de páginas ou fontes. Se não tiver pesquisado ou não puder confirmar uma fonte, deixe isso claro. Links devem ser completos, começando com https://.";
+  };
+
+  // Painel de equipe dentro da aba Config.
+  const originalDrawConfig = drawConfig;
+  drawConfig = function () {
+    originalDrawConfig();
+
+    const options = Object.entries(AI).map(([key, info]) =>
+      `<option value="${escapeHTML(key)}">${escapeHTML(info.name)}</option>`
+    ).join("");
+
+    const panel = document.createElement("div");
+    panel.className = "panel";
+    panel.id = "v61TeamSettings";
+
+    panel.innerHTML = `
+      <b>👑 Organização da equipe V6.1</b>
+      <small>Escolha quem comanda, quem supervisiona e quais IAs trabalham.</small>
+
+      <label>👑 Comandante</label>
+      <select id="v61Commander">${options}</select>
+
+      <label>🧭 Gerente</label>
+      <select id="v61Manager">${options}</select>
+
+      <label>🔁 Rodadas por mensagem</label>
+      <select id="v61Rounds">
+        <option value="1">1 rodada</option>
+        <option value="2">2 rodadas</option>
+        <option value="3">3 rodadas</option>
+      </select>
+
+      <label>📜 Regras do grupo</label>
+      <textarea id="v61Rules" rows="5"
+        placeholder="Ex.: não apagar recursos existentes, conferir respostas, explicar divergências e priorizar o objetivo do projeto..."></textarea>
+
+      <b>👷 Trabalhadores disponíveis</b>
+      <small>Marque as IAs que poderão executar tarefas da equipe.</small>
+      <div id="v61Workers"></div>
+
+      <button class="primary" id="v61SaveTeam">Salvar equipe V6.1</button>
+      <div class="status" id="v61TeamStatus"></div>
+    `;
+
+    $("configPanel").append(panel);
+
+    $("v61Commander").value = CFG.teamCommander;
+    $("v61Manager").value = CFG.teamManager;
+    $("v61Rounds").value = String(CFG.rounds);
+    $("v61Rules").value = CFG.groupRules;
+
+    const workerBox = $("v61Workers");
+    Object.entries(AI).forEach(([key, info]) => {
+      const label = document.createElement("label");
+      label.className = "checkline";
+
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.value = key;
+      check.checked = CFG.teamWorkers.includes(key);
+
+      check.onchange = () => {
+        const selected = new Set(CFG.teamWorkers);
+        if (check.checked) selected.add(key);
+        else selected.delete(key);
+        CFG.teamWorkers = [...selected];
+        persistConfig();
+      };
+
+      label.append(check, document.createTextNode(" " + info.name));
+      workerBox.append(label);
+    });
+
+    $("v61SaveTeam").onclick = () => {
+      CFG.teamCommander = $("v61Commander").value;
+      CFG.teamManager = $("v61Manager").value;
+      CFG.rounds = Math.min(3, Math.max(1, Number($("v61Rounds").value) || 1));
+      CFG.groupRules = $("v61Rules").value.trim();
+
+      CFG.teamWorkers = [...workerBox.querySelectorAll("input:checked")]
+        .map(input => input.value);
+
+      persistConfig();
+      $("v61TeamStatus").textContent = "Equipe e regras salvas!";
+    };
+  };
+
+  // Chat com rodadas configuráveis.
+  // Cada rodada trabalha em paralelo; as seguintes recebem as respostas anteriores.
+  sendMessage = async function () {
+    const text = $("messageInput").value.trim();
+    const images = (window.V61_IMAGES?.chat || []).slice();
+
+    if (!text && !images.length) return;
+
+    const list = activeAIs();
+    if (!list.length) {
+      alert("Configure pelo menos uma IA e informe sua chave de API.");
+      showTab("cfg");
+      return;
+    }
+
+    const message = text || "Analise as imagens anexadas e descreva o que consegue identificar.";
+    const c = currentConversation();
+
+    c.messages.push({
+      who: "Humano",
+      text: message + (images.length ? ` [${images.length} imagem(ns) anexada(s)]` : "")
+    });
+
+    if (c.title === "Nova conversa") c.title = message.slice(0, 36);
+
+    $("messageInput").value = "";
+    addMessage("Você", message + (images.length ? `\n📷 ${images.length} imagem(ns) anexada(s)` : ""), "user");
+    saveConversations();
+    renderConversationList();
+
+    $("sendBtn").disabled = true;
+
+    const totalRounds = Math.min(3, Math.max(1, Number(CFG.rounds) || 1));
+
+    try {
+      for (let round = 1; round <= totalRounds; round++) {
+        addMessage("Sistema", `🔄 Rodada ${round} de ${totalRounds}`);
+
+        const context = transcript(c);
+        const results = await Promise.all(list.map(async key => {
+          const body = addMessage(AI[key].name, "Pensando...");
+          try {
+            const prompt =
+              "Conversa até agora:\n\n" + context +
+              "\n\nEsta é a rodada " + round + " de " + totalRounds +
+              ". Responda à mensagem mais recente do humano. " +
+              (round > 1
+                ? "Considere também as contribuições das IAs nas rodadas anteriores. Acrescente algo útil, corrija erros quando necessário e evite repetir tudo."
+                : "Apresente sua primeira contribuição de forma clara.");
+
+            const answer = (round === 1 && images.length)
+              ? await callAIWithImages(key, systemPrompt(key), prompt, images)
+              : await callAI(key, systemPrompt(key), prompt);
+
+            body.textContent = answer;
+            return { who: AI[key].name, text: answer };
+          } catch (error) {
+            body.textContent = "Erro: " + error.message;
+            body.parentElement.classList.add("error");
+            return {
+              who: AI[key].name,
+              text: "Erro: " + error.message,
+              error: true
+            };
+          }
+        }));
+
+        results.forEach(result => c.messages.push(result));
+        saveConversations();
+      }
+    } finally {
+      if (window.V61_IMAGES) {
+        window.V61_IMAGES.chat = [];
+        window.V61_RENDER_IMAGES?.("chat");
+      }
+      $("sendBtn").disabled = false;
+      saveConversations();
+
+      if (CFG.autoBrief === true) updateBrief(false);
+    }
+  };
+
+  // Comandante, Gerente e Trabalhadores na aba Subagentes.
+  runSubagentTeam = async function () {
+    const task = $("subTask").value.trim();
+    const active = activeAIs();
+
+    if (!task) {
+      alert("Escreva uma tarefa para a equipe.");
+      return;
+    }
+    if (!active.length) {
+      alert("Configure pelo menos uma IA com chave.");
+      return;
+    }
+
+    const commander = active.includes(CFG.teamCommander)
+      ? CFG.teamCommander
+      : coordinator();
+
+    const manager = active.includes(CFG.teamManager)
+      ? CFG.teamManager
+      : commander;
+
+    let workers = (CFG.teamWorkers || active)
+      .filter(key => active.includes(key) && key !== commander && key !== manager);
+
+    if (!workers.length) {
+      workers = active.filter(key => key !== commander && key !== manager);
+    }
+    if (!workers.length) workers = [commander];
+
+    const specialists = subagents().filter(agent =>
+      agent.enabled !== false && String(agent.task || "").trim()
+    );
+
+    const results = $("subResults");
+    results.replaceChildren();
+    LAST_SUB_RESULT = "";
+
+    $("runSubagents").disabled = true;
+
+    const addResult = (name, text, error = false) => {
+      const panel = document.createElement("div");
+      panel.className = "message" + (error ? " error" : "");
+
+      const title = document.createElement("b");
+      title.textContent = name;
+
+      const body = document.createElement("div");
+      body.textContent = text;
+
+      panel.append(title, body);
+      results.append(panel);
+      return body;
+    };
+
+    try {
+      // 1. O Comandante planeja.
+      $("subStatus").textContent = "👑 Comandante organizando a tarefa...";
+      const plan = await callAI(
+        commander,
+        systemPrompt(commander),
+        "Você é o COMANDANTE da equipe. Analise o pedido, divida o trabalho em partes independentes e explique o que cada trabalhador deve fazer. Não execute tudo sozinho.\n\nTAREFA:\n" + task +
+        "\n\nTRABALHADORES:\n" + workers.map(k => AI[k].name).join("\n")
+      );
+
+      addResult(AI[commander].name + " · Comandante — Plano", plan);
+
+      // 2. O Gerente supervisiona e prepara as instruções.
+      $("subStatus").textContent = "🧭 Gerente distribuindo as tarefas...";
+      const assignments = await callAI(
+        manager,
+        systemPrompt(manager),
+        "Você é o GERENTE. Leia o plano do Comandante e transforme-o em instruções específicas para cada trabalhador. Distribua as tarefas sem deixar partes importantes de fora. Identifique cada trabalhador pelo nome.\n\nTAREFA:\n" + task +
+        "\n\nPLANO:\n" + plan +
+        "\n\nTRABALHADORES:\n" + workers.map(k => AI[k].name).join("\n")
+      );
+
+      addResult(AI[manager].name + " · Gerente — Distribuição", assignments);
+
+      // 3. Os Trabalhadores executam em paralelo.
+      $("subStatus").textContent = "👷 Trabalhadores executando em paralelo...";
+
+      const work = await Promise.all(workers.map(async (key, index) => {
+        const specialist = specialists[index % Math.max(1, specialists.length)];
+        const specialty = specialist
+          ? specialist.name + ": " + specialist.task
+          : "Contribua com sua especialidade principal.";
+
+        try {
+          const answer = await callAI(
+            key,
+            systemPrompt(key) +
+              "\nVocê é um TRABALHADOR da equipe. Sua especialidade nesta tarefa é: " + specialty,
+            "TAREFA GERAL:\n" + task +
+            "\n\nPLANO DO COMANDANTE:\n" + plan +
+            "\n\nORIENTAÇÕES DO GERENTE:\n" + assignments +
+            "\n\nExecute sua parte. Seja específico e não invente resultados de testes que não realizou."
+          );
+
+          addResult(AI[key].name + " · Trabalhador", answer);
+          return { name: AI[key].name, text: answer };
+        } catch (error) {
+          addResult(AI[key].name + " · Trabalhador", "Erro: " + error.message, true);
+          return null;
+        }
+      }));
+
+      const valid = work.filter(Boolean);
+      if (!valid.length) throw new Error("Nenhum trabalhador conseguiu concluir a tarefa.");
+
+      // 4. O Gerente revisa o trabalho dos trabalhadores.
+      $("subStatus").textContent = "🧭 Gerente revisando as entregas...";
+      const review = await callAI(
+        manager,
+        systemPrompt(manager),
+        "Você é o GERENTE. Revise as entregas dos trabalhadores. Aponte contradições, lacunas e possíveis erros. Não diga que algo foi testado se não foi.\n\nTAREFA:\n" + task +
+        "\n\nENTREGAS:\n" + valid.map(x => x.name + ":\n" + x.text).join("\n\n")
+      );
+
+      addResult(AI[manager].name + " · Gerente — Revisão", review);
+
+      // 5. O Comandante reúne tudo e entrega o resultado final.
+      $("subStatus").textContent = "👑 Comandante reunindo o resultado final...";
+      LAST_SUB_RESULT = await callAI(
+        commander,
+        systemPrompt(commander),
+        "Você é o COMANDANTE. Reúna o plano, as entregas e a revisão do Gerente. Resolva conflitos, preserve as boas contribuições e entregue um resultado final completo e organizado. Se pediram código, entregue o código completo, não fragmentos.\n\nTAREFA:\n" + task +
+        "\n\nPLANO:\n" + plan +
+        "\n\nENTREGAS DOS TRABALHADORES:\n" + valid.map(x => x.name + ":\n" + x.text).join("\n\n") +
+        "\n\nREVISÃO DO GERENTE:\n" + review
+      );
+
+      addResult(AI[commander].name + " · Comandante — Resultado final", LAST_SUB_RESULT);
+      $("subStatus").textContent = "Equipe concluiu o trabalho. Revise o resultado antes de usar.";
+    } catch (error) {
+      $("subStatus").textContent = "Erro: " + error.message;
+    } finally {
+      $("runSubagents").disabled = false;
+    }
+  };
+
+  // Backup também guarda as novas configurações.
+  downloadBackup = function () {
+    const backup = {
+      config: {
+        goal: CFG.goal,
+        style: CFG.style,
+        projectBrief: CFG.projectBrief,
+        memoryItems: CFG.memoryItems,
+        helpers: CFG.helpers,
+        enabledHelpers: CFG.enabledHelpers,
+        subagents: CFG.subagents,
+        custom: CFG.custom,
+        coordinator: CFG.coordinator,
+        geminiSearch: CFG.geminiSearch,
+        autoBrief: CFG.autoBrief,
+        rounds: CFG.rounds,
+        groupRules: CFG.groupRules,
+        teamCommander: CFG.teamCommander,
+        teamManager: CFG.teamManager,
+        teamWorkers: CFG.teamWorkers
+      },
+      conversations: CONV
+    };
+
+    downloadFile(
+      "backup-chat-multi-ia-v6.1.json",
+      JSON.stringify(backup, null, 2),
+      "application/json"
+    );
+  };
+
+  // Restauração compatível com backups antigos e com os novos campos.
+  restoreBackup = function () {
+    try {
+      const data = JSON.parse($("restoreText").value);
+      const config = data.config || data;
+
+      [
+        "goal", "style", "projectBrief", "memoryItems", "helpers",
+        "enabledHelpers", "subagents", "custom", "coordinator",
+        "geminiSearch", "autoBrief", "rounds", "groupRules",
+        "teamCommander", "teamManager", "teamWorkers"
+      ].forEach(key => {
+        if (config[key] !== undefined) CFG[key] = config[key];
+      });
+
+      if (data.conversations) CONV = data.conversations;
+      else if (data.conv) {
+        const old = data.conv;
+        CONV = {
+          list: (old.list || []).map(c => ({
+            id: c.id,
+            title: c.title || "Conversa",
+            messages: (c.messages || c.h || []).map(m => ({
+              who: m.who || "IA",
+              text: m.text ?? m.txt ?? "",
+              error: !!m.error
+            }))
+          })),
+          current: old.current || old.cur || null
+        };
+      }
+
+      buildAI();
+      persistConfig();
+      saveConversations();
+      renderChat();
+      renderConversationList();
+      drawMemory();
+      alert("Backup restaurado! As chaves de API não são incluídas no backup.");
+    } catch (error) {
+      alert("Backup inválido: " + error.message);
+    }
+  };
+
+  persistConfig();
+})();
+           </script>
+<!-- CHAT MULTI-IA V6.1 — PARTE 2/2 -->
+<script>
+(function () {
+  "use strict";
+
+  // Anexos temporários: não são gravados no histórico nem nas chaves do navegador.
+  window.V61_IMAGES = window.V61_IMAGES || {
+    chat: [],
+    game: [],
+    dev: []
+  };
+
+  const imageAreas = {
+    chat: { anchor: $("bar"), position: "before" },
+    game: { anchor: $("gameTask"), position: "after" },
+    dev: { anchor: $("devTask"), position: "after" }
+  };
+
+  const css = document.createElement("style");
+  css.textContent = `
+    .v61-attach {
+      padding: 8px;
+      border: 1px solid var(--bd);
+      border-radius: 9px;
+      background: var(--card);
+      margin: 5px 0;
+    }
+    .v61-attach button { font-size: 13px; }
+    .v61-preview {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .v61-image {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      border: 1px solid var(--bd);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .v61-image img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .v61-image button {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      padding: 1px 6px;
+      border: 0;
+      border-radius: 5px;
+      background: #b52e2e;
+      color: white;
+    }
+    .v61-links a {
+      color: #2779d0;
+      text-decoration: underline;
+      overflow-wrap: anywhere;
+    }
+    .v61-attach small {
+      display: block;
+      margin-top: 4px;
+    }
+  `;
+  document.head.appendChild(css);
+
+  function renderImages(area) {
+    const box = $("v61-preview-" + area);
+    if (!box) return;
+
+    box.replaceChildren();
+
+    window.V61_IMAGES[area].forEach((item, index) => {
+      const card = document.createElement("div");
+      card.className = "v61-image";
+
+      const img = document.createElement("img");
+      img.src = item.dataUrl;
+      img.alt = item.name || "Imagem anexada";
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.title = "Remover imagem";
+      remove.onclick = () => {
+        window.V61_IMAGES[area].splice(index, 1);
+        renderImages(area);
+      };
+
+      card.append(img, remove);
+      box.append(card);
+    });
+  }
+
+  window.V61_RENDER_IMAGES = renderImages;
+
+  function createPicker(area, anchor, position) {
+    const host = document.createElement("div");
+    host.className = "v61-attach";
+    host.id = "v61-attach-" + area;
+
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/png,image/jpeg,image/webp";
+    input.multiple = true;
+    input.hidden = true;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "📷 Adicionar imagens";
+    button.onclick = () => input.click();
+
+    const info = document.createElement("small");
+    info.textContent = "Até 4 imagens por área. Formatos: PNG, JPG e WebP.";
+
+    const preview = document.createElement("div");
+    preview.className = "v61-preview";
+    preview.id = "v61-preview-" + area;
+
+    host.append(button, info, input, preview);
+
+    if (position === "before") {
+      anchor.parentNode.insertBefore(host, anchor);
+    } else {
+      anchor.insertAdjacentElement("afterend", host);
+    }
+
+    input.onchange = async () => {
+      const files = [...input.files];
+      input.value = "";
+
+      for (const file of files) {
+        if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+          alert("Escolha uma imagem PNG, JPG ou WebP.");
+          continue;
+        }
+
+        if (file.size > 15 * 1024 * 1024) {
+          alert("Cada imagem precisa ter menos de 15 MB.");
+          continue;
+        }
+
+        if (window.V61_IMAGES[area].length >= 4) {
+          alert("O limite é de 4 imagens nesta área.");
+          break;
+        }
+
+        try {
+          const dataUrl = await compressImage(file);
+
+          if (dataUrl.length > 11 * 1024 * 1024) {
+            alert("Essa imagem ficou muito grande. Tente uma imagem menor.");
+            continue;
+          }
+
+          window.V61_IMAGES[area].push({
+            id: "img_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+            name: file.name,
+            dataUrl: dataUrl,
+            mimeType: dataUrl.slice(5, dataUrl.indexOf(";"))
+          });
+
+          renderImages(area);
+        } catch (error) {
+          alert("Não consegui preparar a imagem: " + error.message);
+        }
+      }
+    };
+  }
+
+  async function compressImage(file) {
+    if (!window.createImageBitmap) {
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error("Falha ao ler o arquivo."));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    const bitmap = await createImageBitmap(file);
+    const maxSide = 1600;
+    const ratio = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+    canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+
+    const context = canvas.getContext("2d");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+
+    const outputType = file.type === "image/png" ? "image/png" : "image/jpeg";
+    return canvas.toDataURL(outputType, 0.84);
+  }
+
+  Object.entries(imageAreas).forEach(([area, config]) => {
+    createPicker(area, config.anchor, config.position);
+  });
+
+  // Envio multimodal para Gemini e endpoints compatíveis com o formato OpenAI.
+  window.callAIWithImages = async function (key, system, user, images) {
+    if (!images || !images.length) {
+      return callAI(key, system, user);
+    }
+
+    const config = CFG[key] || {};
+    const apiKey = String(config.key || "").trim();
+
+    if (!apiKey) {
+      throw new Error("Esta IA não tem uma chave de API nesta sessão.");
+    }
+
+    let response, data;
+
+    if (key === "gemini") {
+      const parts = [{ text: user }];
+
+      images.forEach(image => {
+        const base64 = image.dataUrl.split(",")[1];
+
+        parts.push({
+          inlineData: {
+            mimeType: image.mimeType,
+            data: base64
+          }
+        });
+      });
+
+      const body = {
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts }]
+      };
+
+      if (CFG.geminiSearch) {
+        body.tools = [{ google_search: {} }];
+      }
+
+      response = await fetchWithTimeout(
+        "https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(config.model || AI[key].model) +
+        ":generateContent?key=" + encodeURIComponent(apiKey),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        }
+      );
+
+      data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(responseError(data, response));
+      }
+
+      const partsOut = data?.candidates?.[0]?.content?.parts || [];
+      const answer = partsOut.map(part => part.text || "").join("").trim();
+
+      if (!answer) {
+        throw new Error("O Gemini não retornou uma resposta em texto.");
+      }
+
+      return answer;
+    }
+
+    const url = AI[key]?.url;
+
+    if (!url || !/^https:\/\//i.test(url)) {
+      throw new Error("Endpoint HTTPS inválido.");
+    }
+
+    const content = [
+      { type: "text", text: user },
+      ...images.map(image => ({
+        type: "image_url",
+        image_url: { url: image.dataUrl }
+      }))
+    ];
+
+    response = await fetchWithTimeout(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + apiKey
+      },
+      body: JSON.stringify({
+        model: config.model || AI[key].model,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content }
+        ]
+      })
+    });
+
+    data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(responseError(data, response));
+    }
+
+    const result = data?.choices?.[0]?.message?.content;
+    const answer = Array.isArray(result)
+      ? result.map(item => item.text || "").join("")
+      : result;
+
+    if (!answer) {
+      throw new Error("A IA não retornou uma resposta. Verifique se o modelo aceita imagens.");
+    }
+
+    return String(answer);
+  };
+
+  // Pré-jogo: usa as imagens anexadas ao criar ou melhorar o jogo.
+  createOrImproveGame = async function (improve) {
+    const key = $("gameAI").value;
+    const task = $("gameTask").value.trim();
+    const old = $("gameCode").value.trim();
+    const images = window.V61_IMAGES.game.slice();
+
+    if (!key || !activeAIs().includes(key)) {
+      alert("Configure uma IA ativa com chave.");
+      return;
+    }
+
+    if (!task) {
+      alert("Descreva o jogo ou a mudança desejada.");
+      return;
+    }
+
+    if (improve && !old) {
+      alert("Não existe código para melhorar. Primeiro crie ou cole um jogo.");
+      return;
+    }
+
+    $("createGame").disabled = true;
+    $("improveGame").disabled = true;
+    $("gameStatus").textContent = "Criando, analisando as referências e preparando o jogo...";
+
+    try {
+      const prompt = improve
+        ? "Código atual completo:\n" + old +
+          "\n\nFaça estas mudanças sem remover recursos que já funcionam: " + task
+        : "Crie este jogo: " + task;
+
+      const imagePrompt = images.length
+        ? "\n\nAnalise também as imagens anexadas. Use-as como referências visuais para o projeto, respeitando o pedido do usuário."
+        : "";
+
+      const answer = await callAIWithImages(
+        key,
+        gameSystemPrompt(),
+        prompt + imagePrompt,
+        images
+      );
+
+      const code = extractCode(answer);
+
+      if (!code || code.length < 100) {
+        throw new Error("A resposta parece incompleta. Tente novamente.");
+      }
+
+      $("gameCode").value = code;
+      renderInFrame($("gameFrame"), code);
+      $("gameStatus").textContent =
+        "Código recebido (" + code.length + " caracteres). Teste a prévia.";
+
+      window.V61_IMAGES.game = [];
+      renderImages("game");
+    } catch (error) {
+      $("gameStatus").textContent = "Erro: " + error.message;
+    } finally {
+      $("createGame").disabled = false;
+      $("improveGame").disabled = false;
+    }
+  };
+
+  // Dev: geração de código com imagens de referência.
+  generateDev = async function () {
+    const key = $("devAI").value;
+    const mode = $("devMode").value;
+    const task = $("devTask").value.trim();
+    const old = $("devCode").value.trim();
+    const images = window.V61_IMAGES.dev.slice();
+
+    if (!key || !activeAIs().includes(key)) {
+      alert("Configure uma IA ativa com chave.");
+      return;
+    }
+
+    if (!task) {
+      alert("Descreva o que deseja criar ou corrigir.");
+      return;
+    }
+
+    if (mode === "fix" && !old) {
+      alert("Cole o código que deseja corrigir.");
+      return;
+    }
+
+    $("generateDev").disabled = true;
+    $("devStatus").textContent = "Analisando o pedido e as imagens...";
+
+    try {
+      const prompt =
+        (mode === "fix"
+          ? "Código atual:\n" + old + "\n\nPedido de correção: "
+          : old && mode !== "gd"
+            ? "Código atual (preserve o que funciona):\n" + old + "\n\nPedido: "
+            : "Pedido: ") +
+        task +
+        (images.length
+          ? "\n\nAnalise as imagens anexadas como referências visuais ou técnicas."
+          : "");
+
+      const answer = await callAIWithImages(
+        key,
+        devSystem(mode),
+        prompt,
+        images
+      );
+
+      const code = extractCode(answer);
+
+      if (!code) {
+        throw new Error("A IA retornou uma resposta vazia.");
+      }
+
+      $("devCode").value = code;
+
+      $("devStatus").textContent =
+        mode === "gd"
+          ? "Script gerado. Confira as instruções e use o arquivo no Godot 4."
+          : "Código gerado. Teste antes de publicar.";
+
+      if (mode === "html") {
+        renderInFrame($("devFrame"), code);
+      }
+
+      window.V61_IMAGES.dev = [];
+      renderImages("dev");
+    } catch (error) {
+      $("devStatus").textContent = "Erro: " + error.message;
+    } finally {
+      $("generateDev").disabled = false;
+    }
+  };
+
+  // Revisão do código também pode considerar as imagens anexadas.
+  reviewDev = async function () {
+    const old = $("devCode").value.trim();
+    const images = window.V61_IMAGES.dev.slice();
+
+    if (!old) {
+      alert("Gere ou cole um código primeiro.");
+      return;
+    }
+
+    const list = activeAIs();
+    const primary = $("devAI").value;
+    const key = list.find(item => item !== primary) || primary;
+
+    if (!key) {
+      alert("Configure pelo menos uma IA ativa.");
+      return;
+    }
+
+    $("devStatus").textContent = "Revisando o código e as referências...";
+
+    try {
+      const answer = await callAIWithImages(
+        key,
+        "Você é um testador e revisor cuidadoso. Procure bugs, falhas de lógica, problemas de segurança e incompatibilidades. Se houver correções, entregue o código completo em um bloco de código.",
+        "Revise este código. Primeiro liste brevemente os problemas importantes e depois entregue a versão corrigida completa, se necessário:\n\n" + old,
+        images
+      );
+
+      const code = extractCode(answer);
+
+      if (
+        code.length > 100 &&
+        (/```/.test(answer) ||
+          answer.trim().startsWith("<!DOCTYPE") ||
+          answer.trim().startsWith("<html") ||
+          $("devMode").value === "gd")
+      ) {
+        $("devCode").value = code;
+      }
+
+      $("devStatus").textContent = answer.slice(0, 1200);
+
+      if ($("devMode").value === "html" && code.length > 100) {
+        renderInFrame($("devFrame"), code);
+      }
+
+      window.V61_IMAGES.dev = [];
+      renderImages("dev");
+    } catch (error) {
+      $("devStatus").textContent = "Erro: " + error.message;
+    }
+  };
+
+  // Enviar as referências visuais do Pré-jogo para a área Dev.
+  const originalSendGameToDev = $("sendGameToDev").onclick;
+
+  $("sendGameToDev").onclick = function () {
+    if (originalSendGameToDev) originalSendGameToDev();
+
+    const current = window.V61_IMAGES.game || [];
+    window.V61_IMAGES.dev = current.slice();
+    renderImages("dev");
+  };
+
+  // Transformar URLs HTTPS escritas pelas IAs em links clicáveis.
+  function linkify(root) {
+    if (!root) return;
+
+    const walker = document.createTreeWalker(
+      root,
+      NodeFilter.SHOW_TEXT
+    );
+
+    const nodes = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.parentElement?.closest("a")) {
+        if (/https:\/\/[^\s<>"']+/i.test(node.nodeValue)) {
+          nodes.push(node);
+        }
+      }
+    }
+
+    nodes.forEach(node => {
+      const text = node.nodeValue;
+      const regex = /https:\/\/[^\s<>"']+/gi;
+      const fragment = document.createDocumentFragment();
+      let last = 0;
+      let match;
+
+      while ((match = regex.exec(text)) !== null) {
+        let url = match[0];
+        let clean = url;
+
+        while (/[.,;:!?)}\]]$/.test(clean)) {
+          clean = clean.slice(0, -1);
+        }
+
+        if (!clean) continue;
+
+        fragment.append(document.createTextNode(text.slice(last, match.index)));
+
+        const link = document.createElement("a");
+        link.href = clean;
+        link.textContent = clean;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className = "v61-links";
+
+        fragment.append(link);
+        last = match.index + clean.length;
+      }
+
+      if (last) {
+        fragment.append(document.createTextNode(text.slice(last)));
+        node.parentNode.replaceChild(fragment, node);
+      }
+    });
+  }
+
+  ["chat", "subResults", "gameStatus", "devStatus"].forEach(id => {
+    const root = $(id);
+    if (!root) return;
+
+    const observer = new MutationObserver(() => linkify(root));
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+
+    linkify(root);
+  });
+
+})();
+</script>
+<!-- FIM DA V6.1 --></body>
 </html>
 
