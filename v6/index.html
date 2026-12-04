@@ -1717,5 +1717,130 @@ if(!activeAIs().length)showTab("cfg");
   if ($("tab-cfg").classList.contains("active")) drawConfig();
 })();
 </script>
-</body>
+
+<script>
+(function () {
+  "use strict";
+  const VK = "multiia_vault";
+  let pass = null;
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+  async function deriveKey(p, salt) {
+    const base = await crypto.subtle.importKey("raw", enc.encode(p), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt, iterations: 250000, hash: "SHA-256" },
+      base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+    );
+  }
+  function collectKeys() {
+    const o = {};
+    Object.keys(AI).forEach(k => { const v = CFG[k]?.key; if (v) o[k] = v; });
+    return o;
+  }
+  async function saveVault() {
+    if (!pass || !crypto?.subtle) return;
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const k = await deriveKey(pass, salt);
+    const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, enc.encode(JSON.stringify(collectKeys())));
+    localStorage.setItem(VK, JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), data: b64(data) }));
+  }
+  async function openVault(p) {
+    const raw = JSON.parse(localStorage.getItem(VK));
+    const k = await deriveKey(p, unb64(raw.salt));
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(raw.iv) }, k, unb64(raw.data));
+    Object.entries(JSON.parse(dec.decode(plain))).forEach(([id, v]) => {
+      if (AI[id]) { CFG[id] = CFG[id] || {}; CFG[id].key = v; }
+    });
+    pass = p;
+  }
+
+  // Salva no cofre sempre que as configurações forem salvas.
+  const prevPersist = persistConfig;
+  persistConfig = function () {
+    prevPersist();
+    if (pass) saveVault().catch(() => {});
+  };
+
+  // Salva quando você termina de digitar uma chave.
+  $("configPanel").addEventListener("change", e => {
+    if (e.target.type === "password" && e.target.id !== "vaultPass") {
+      setTimeout(() => { if (pass) saveVault().catch(() => {}); }, 0);
+    }
+  });
+
+  // Painel do cofre na aba Config.
+  const prevDraw = drawConfig;
+  drawConfig = function () {
+    prevDraw();
+    const has = !!localStorage.getItem(VK);
+    const panel = document.createElement("div");
+    panel.className = "panel";
+    panel.innerHTML =
+      "<b>🔒 Cofre de chaves</b>" +
+      "<small>Salva suas chaves criptografadas neste navegador. Você digita só a senha do cofre ao abrir o site.</small>" +
+      '<small id="vaultStatus"></small>' +
+      '<input id="vaultPass" type="password" autocomplete="new-password" placeholder="Crie a senha do cofre (mín. 8 caracteres)">' +
+      '<button class="primary" id="vaultSave">🔒 Salvar chaves no cofre</button>' +
+      '<button id="vaultDelete">🗑️ Apagar cofre</button>';
+    $("configPanel").append(panel);
+
+    const status = $("vaultStatus");
+    status.textContent = pass ? "✅ Cofre ativo: as chaves são salvas automaticamente."
+      : has ? "🔒 Existe um cofre bloqueado." : "Nenhum cofre criado ainda.";
+
+    $("vaultSave").onclick = async () => {
+      const p = $("vaultPass").value;
+      if (p.length < 8) { status.textContent = "A senha precisa ter pelo menos 8 caracteres."; return; }
+      if (!crypto?.subtle) { status.textContent = "Este navegador não suporta criptografia."; return; }
+      pass = p;
+      try {
+        await saveVault();
+        $("vaultPass").value = "";
+        status.textContent = "✅ Chaves salvas no cofre.";
+      } catch (err) { status.textContent = "Erro: " + err.message; }
+    };
+    $("vaultDelete").onclick = () => {
+      if (!confirm("Apagar o cofre? Você precisará digitar as chaves de novo.")) return;
+      localStorage.removeItem(VK);
+      pass = null;
+      status.textContent = "Cofre apagado.";
+    };
+  };
+
+  // Pede a senha ao abrir o site, se já existir um cofre.
+  function askUnlock() {
+    if (!localStorage.getItem(VK) || !crypto?.subtle) return;
+    const ov = document.createElement("div");
+    ov.style.cssText = "position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px";
+    ov.innerHTML =
+      '<div class="panel" style="width:100%;max-width:380px">' +
+      "<b>🔒 Desbloquear chaves</b><small>Digite a senha do cofre.</small>" +
+      '<input id="vaultUnlockPass" type="password" autocomplete="current-password" placeholder="Senha do cofre">' +
+      '<div class="row"><button class="primary" id="vaultUnlockBtn">Desbloquear</button>' +
+      '<button id="vaultSkipBtn">Agora não</button></div>' +
+      '<small id="vaultUnlockMsg"></small></div>';
+    document.body.append(ov);
+
+    const input = ov.querySelector("#vaultUnlockPass");
+    const msg = ov.querySelector("#vaultUnlockMsg");
+    const unlock = async () => {
+      try {
+        await openVault(input.value);
+        ov.remove();
+        fillAISelects();
+        if ($("tab-cfg").classList.contains("active")) drawConfig();
+      } catch { msg.textContent = "Senha incorreta."; }
+    };
+    ov.querySelector("#vaultUnlockBtn").onclick = unlock;
+    ov.querySelector("#vaultSkipBtn").onclick = () => ov.remove();
+    input.addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
+    input.focus();
+  }
+
+  askUnlock();
+})();
+</script></body>
 </html>
