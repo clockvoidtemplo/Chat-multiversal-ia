@@ -3,519 +3,630 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c96442">
 <title>Chat Multi-IA v6</title>
 <style>
-:root{--bg:#f6f5f2;--card:#fff;--tx:#1d1d1b;--mut:#77756f;--bd:#e3e1db;--acc:#c96442}
-@media(prefers-color-scheme:dark){:root{--bg:#1b1b19;--card:#262624;--tx:#eeede8;--mut:#98968f;--bd:#3a3a37}}
-*{box-sizing:border-box}html,body{height:100%}
-body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx);height:100dvh;display:flex;flex-direction:column}
-header{padding:8px 10px;border-bottom:1px solid var(--bd);display:flex;gap:6px;align-items:center;background:var(--card)}
-header h1{font-size:16px;margin:0;flex:1}
-button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:6px 10px;border-radius:8px;cursor:pointer}
-button.p,button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-input,textarea,select{font:inherit;width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
+:root{--bg:#f6f5f2;--card:#fff;--tx:#1d1d1b;--mut:#77756f;--bd:#e3e1db;--acc:#c96442;--bad:#c0392b;--good:#27834a}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1b19;--card:#262624;--tx:#eeede8;--mut:#aaa79f;--bd:#3a3a37}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx);height:100dvh;display:flex;flex-direction:column}
+button,input,textarea,select{font:inherit}
+button{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:7px 10px;border-radius:8px;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+button.primary,button.active{background:var(--acc);border-color:var(--acc);color:#fff}
+input,textarea,select{width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
 input[type=checkbox]{width:auto}
-nav{display:flex;gap:6px;padding:6px 10px;background:var(--card);border-bottom:1px solid var(--bd)}nav button{flex:1;padding:6px 2px}
+header{padding:8px 10px;border-bottom:1px solid var(--bd);display:flex;gap:7px;align-items:center;background:var(--card)}
+header h1{font-size:16px;margin:0;flex:1}
+nav{display:flex;gap:6px;padding:6px 10px;background:var(--card);border-bottom:1px solid var(--bd);overflow-x:auto}
+nav button{flex:1;min-width:max-content;padding:6px 9px}
 main{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
-.tab{display:none;flex:1;flex-direction:column;min-height:0}.tab.on{display:flex}
-.pad{padding:12px;overflow-y:auto;flex:1}
+.tab{display:none;flex:1;flex-direction:column;min-height:0}
+.tab.active{display:flex}
+.pad{padding:12px;overflow:auto;flex:1}
 #chat{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
-.m{max-width:760px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--bd);white-space:pre-wrap;word-wrap:break-word}
-.m b{display:block;font-size:12px;margin-bottom:2px}
-.m.u{align-self:flex-end;background:var(--acc);color:#fff;border-color:var(--acc)}
-.m.err{color:#c0392b}
+.message{max-width:850px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--bd);white-space:pre-wrap;overflow-wrap:anywhere}
+.message b{display:block;font-size:12px;margin-bottom:3px}
+.message.user{align-self:flex-end;background:var(--acc);color:#fff;border-color:var(--acc)}
+.message.error{color:var(--bad)}
 #bar{padding:10px;border-top:1px solid var(--bd);background:var(--card);display:flex;gap:8px;align-items:flex-end}
-#bar textarea{resize:none;height:44px}
-#drw{display:none;position:absolute;left:0;top:0;bottom:0;width:85%;max-width:340px;background:var(--card);border-right:1px solid var(--bd);z-index:5;flex-direction:column;padding:10px;gap:8px;overflow-y:auto}
-.ai{border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px}
-.row{display:flex;gap:6px;flex-wrap:wrap}
-small{color:var(--mut)}
+#bar textarea{resize:vertical;min-height:44px;max-height:140px}
+#drawer{display:none;position:absolute;left:0;top:0;bottom:0;width:85%;max-width:350px;background:var(--card);border-right:1px solid var(--bd);z-index:10;flex-direction:column;padding:10px;gap:8px;overflow-y:auto}
+.row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1}
+small,.muted{color:var(--mut)}
+.panel{border:1px solid var(--bd);border-radius:10px;padding:10px;margin:8px 0;display:flex;flex-direction:column;gap:7px;background:var(--card)}
+.panel-title{font-weight:700}
+.checkline{display:flex;gap:7px;align-items:center}
+.checkline input{width:auto}
+textarea.code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;min-height:180px}
+.toolbar{padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--card);border-bottom:1px solid var(--bd)}
+iframe.preview{flex:1;border:0;background:#fff;width:100%;min-height:220px}
+.status{font-size:13px;color:var(--mut);white-space:pre-wrap}
+.danger{color:var(--bad)}
+.good{color:var(--good)}
+#exitFullscreen{display:none;position:fixed;right:10px;top:10px;z-index:100;background:var(--acc);color:white;border:0}
+@media(max-width:520px){header{gap:4px}header button{padding:6px 8px}nav{gap:4px}nav button{font-size:13px}#bar{gap:5px}#bar button{padding:8px}}
 </style>
 </head>
 <body>
-<header><button onclick="tgD()">☰</button><h1>🧠 Chat Multi-IA</h1><button onclick="newC()">➕</button></header>
-<nav>
-<button class="on" onclick="show('chat',this)">💬 Chat</button>
-<button onclick="show('mem',this)">🗄️ Memória</button>
-<button onclick="show('help',this)">🧑‍🏫 Ajudantes</button>
-<button onclick="show('cfg',this)">⚙️ Config</button>
+<header>
+<button id="drawerToggle" aria-label="Abrir conversas">☰</button>
+<h1>🧠 Chat Multi-IA</h1>
+<button id="newChat" aria-label="Nova conversa">➕</button>
+<button id="summaryBtn" title="Resumir conversa">📌</button>
+<button id="copyBtn" title="Copiar conversa">📋</button>
+<button id="clearBtn" title="Limpar conversa">🧹</button>
+</header>
+<nav id="tabs">
+<button class="active" data-tab="chat">💬 Chat</button>
+<button data-tab="mem">🗄️ Memória</button>
+<button data-tab="help">🧑‍🏫 Ajudantes</button>
+<button data-tab="sub">👥 Subagentes</button>
+<button data-tab="game">🎮 Pré-jogo</button>
+<button data-tab="dev">🛠️ Dev</button>
+<button data-tab="cfg">⚙️ Config</button>
 </nav>
 <main>
-<div id="drw"><b>Conversas</b><button class="p" onclick="newC()">➕ Nova conversa</button><div id="cl"></div></div>
-<section id="t_chat" class="tab on"><div id="chat"></div><div id="bar"><textarea id="inp" placeholder="Escreva para o grupo..."></textarea><button class="p" id="go" onclick="send()">Enviar</button></div></section>
-<section id="t_mem" class="tab"><div class="pad" id="mbox"></div></section>
-<section id="t_help" class="tab"><div class="pad" id="hbox"></div></section>
-<section id="t_cfg" class="tab"><div class="pad" id="cbox"></div></section>
+<aside id="drawer">
+<b>Conversas</b>
+<button class="primary" id="drawerNew">➕ Nova conversa</button>
+<div id="conversationList"></div>
+</aside>
+
+<section id="tab-chat" class="tab active">
+<div id="chat"></div>
+<div id="bar">
+<textarea id="messageInput" placeholder="Escreva para o grupo..." rows="1"></textarea>
+<button class="primary" id="sendBtn">Enviar</button>
+</div>
+</section>
+
+<section id="tab-mem" class="tab"><div class="pad" id="memoryPanel"></div></section>
+<section id="tab-help" class="tab"><div class="pad" id="helpersPanel"></div></section>
+<section id="tab-sub" class="tab">
+<div class="toolbar">
+<b>👥 Equipe de subagentes</b>
+<small>O coordenador divide a tarefa, os especialistas trabalham em paralelo e o coordenador reúne as respostas.</small>
+<textarea id="subTask" rows="3" placeholder="Descreva a tarefa para a equipe..."></textarea>
+<div class="row"><button class="primary" id="runSubagents">▶ Executar equipe</button><button id="saveSubResult">📌 Guardar resultado na memória</button></div>
+<div id="subStatus" class="status"></div>
+</div>
+<div class="pad" id="subagentConfig"></div>
+<div class="pad" id="subResults"></div>
+</section>
+
+<section id="tab-game" class="tab">
+<div class="toolbar">
+<b>🎮 Pré-jogo — criar e testar jogos</b>
+<textarea id="gameTask" rows="3" placeholder="Ex.: jogo de magia em 3D, com um mago, inimigos e poderes..."></textarea>
+<div class="row"><select id="gameAI"></select><button class="primary" id="createGame">✨ Criar</button><button id="improveGame">🔧 Melhorar</button></div>
+<div class="row"><button id="runGame">▶ Rodar prévia</button><button id="fullGame">⛶ Tela cheia</button><button id="sendGameToDev">🛠️ Enviar para Dev</button></div>
+<div class="status" id="gameStatus"></div>
+<textarea id="gameCode" class="code" placeholder="O HTML completo do jogo aparecerá aqui."></textarea>
+</div>
+<iframe id="gameFrame" class="preview" title="Prévia do jogo" sandbox="allow-scripts"></iframe>
+</section>
+
+<section id="tab-dev" class="tab">
+<div class="toolbar">
+<b>🛠️ Dev — código e correções</b>
+<div class="row"><select id="devAI"></select><select id="devMode"><option value="html">HTML/JS (jogo web)</option><option value="gd">GDScript (Godot 4)</option><option value="fix">Corrigir meu código</option></select></div>
+<textarea id="devTask" rows="3" placeholder="Descreva o que deseja criar ou corrigir..."></textarea>
+<div class="row"><button class="primary" id="generateDev">✨ Gerar / corrigir</button><button id="reviewDev">🔍 Revisar com outra IA</button></div>
+<div class="status" id="devStatus"></div>
+<textarea id="devCode" class="code" placeholder="O código aparecerá aqui."></textarea>
+<div class="row"><button id="runDev">▶ Rodar HTML</button><button id="fullDev">⛶ Tela cheia</button><button id="downloadDev">⬇️ Baixar</button><button id="copyDev">📋 Copiar</button></div>
+</div>
+<iframe id="devFrame" class="preview" title="Prévia do código" sandbox="allow-scripts"></iframe>
+</section>
+
+<section id="tab-cfg" class="tab"><div class="pad" id="configPanel"></div></section>
 </main>
+<button id="exitFullscreen">✕ Sair da tela cheia</button>
+
 <script>
-const $=id=>document.getElementById(id);
-const esc=s=>String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
-const DEFR="Não invente fatos: se não souber, diga. Nunca peça nem repita chaves de API ou senhas. Seja respeitoso.";
-const BASE={
-gemini:{n:"Gemini",m:"gemini-flash-latest"},
-groq:{n:"Groq",m:"openai/gpt-oss-20b",u:"https://api.groq.com/openai/v1/chat/completions"},
-mistral:{n:"Mistral",m:"mistral-small-latest",u:"https://api.mistral.ai/v1/chat/completions"},
-openrouter:{n:"OpenRouter",m:"openrouter/free",u:"https://openrouter.ai/api/v1/chat/completions"},
-cerebras:{n:"Cerebras",m:"llama3.1-8b",u:"https://api.cerebras.ai/v1/chat/completions"}
+"use strict";
+const $ = id => document.getElementById(id);
+const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const DEFAULT_RULES = "Não invente fatos: se não souber, diga. Nunca peça nem repita chaves de API ou senhas. Seja respeitoso.";
+const BASE = {
+  gemini:{name:"Gemini",model:"gemini-2.5-flash",kind:"gemini"},
+  groq:{name:"Groq",model:"openai/gpt-oss-20b",url:"https://api.groq.com/openai/v1/chat/completions"},
+  mistral:{name:"Mistral",model:"mistral-small-latest",url:"https://api.mistral.ai/v1/chat/completions"},
+  openrouter:{name:"OpenRouter",model:"openrouter/free",url:"https://openrouter.ai/api/v1/chat/completions"},
+  cerebras:{name:"Cerebras",model:"llama3.1-8b",url:"https://api.cerebras.ai/v1/chat/completions"}
 };
-const DEFH=[
-{id:"h1",n:"Mestre de Jogos",t:"Ajude a criar jogos simples para celular: regras claras, pontuação, controles por toque e partidas rápidas."},
-{id:"h2",n:"Mestre de Magias",t:"Ajude a inventar magias de fantasia, cada uma com nome, efeito, custo, limite e fraqueza."},
-{id:"h3",n:"Revisor de Código",t:"Revise códigos HTML e JavaScript: aponte erros e riscos e entregue a versão corrigida."},
-{id:"n1",n:"Roteirista de Missões",t:"Crie missões, diálogos curtos e objetivos claros, com começo, meio e fim."},
-{id:"n2",n:"Designer de Níveis",t:"Projete fases simples: obstáculos, inimigos e itens, com dificuldade que cresce aos poucos."},
-{id:"n3",n:"Artista Visual",t:"Sugira paleta, estilo e efeitos usando só CSS, formas e emojis."},
-{id:"n4",n:"Balanceador",t:"Ajuste vida, dano, velocidade e recompensas, usando números."},
-{id:"n5",n:"Som e Efeitos",t:"Crie sons simples com WebAudio e feedback de toque e vibração."},
-{id:"n6",n:"Mestre 3D",t:"Ajude em jogos 3D: câmera, luz, movimento, colisão e desempenho no celular."},
-{id:"n7",n:"Testador de Jogo",t:"Procure formas de quebrar o jogo e proponha a correção."}
+const DEFAULT_HELPERS = [
+  {id:"h1",name:"Mestre de Jogos",text:"Ajude a criar jogos simples para celular: regras claras, pontuação, controles por toque e partidas rápidas."},
+  {id:"h2",name:"Mestre de Magias",text:"Ajude a inventar magias de fantasia, cada uma com nome, efeito, custo, limite e fraqueza."},
+  {id:"h3",name:"Revisor de Código",text:"Revise códigos HTML e JavaScript: aponte erros e riscos e entregue a versão corrigida."},
+  {id:"n1",name:"Roteirista de Missões",text:"Crie missões, diálogos curtos e objetivos claros, com começo, meio e fim."},
+  {id:"n2",name:"Designer de Níveis",text:"Projete fases simples: obstáculos, inimigos e itens, com dificuldade crescente."},
+  {id:"n3",name:"Artista Visual",text:"Sugira paleta, estilo e efeitos usando CSS, formas e materiais simples."},
+  {id:"n4",name:"Balanceador",text:"Ajuste vida, dano, velocidade e recompensas usando números."},
+  {id:"n5",name:"Som e Efeitos",text:"Crie sons simples com WebAudio e feedback de toque."},
+  {id:"n6",name:"Mestre 3D",text:"Ajude em jogos 3D: câmera, luz, movimento, colisão e desempenho no celular."},
+  {id:"n7",name:"Testador de Jogo",text:"Procure formas de quebrar o jogo e proponha correções."},
+  {id:"n8",name:"Modelagem 3D",text:"Planeje objetos 3D com formas simples, tamanhos e posições."},
+  {id:"n9",name:"Construção de Cenário",text:"Planeje cenários 3D com chão, paredes, árvores, torres e obstáculos."},
+  {id:"n10",name:"Gráficos e Pintura",text:"Planeje cores, materiais, luz, sombras, névoa e efeitos."}
 ];
-let CFG={},CV={list:[],cur:null},AIS={};
-try{CFG=JSON.parse(localStorage.getItem("cfg")||"{}")}catch(e){}
-try{CV=JSON.parse(localStorage.getItem("v6conv"))||CV}catch(e){}
-const H=()=>CFG.helpers||DEFH;
-function persist(){try{localStorage.setItem("cfg",JSON.stringify(CFG))}catch(e){}}
-function saveConv(){try{localStorage.setItem("v6conv",JSON.stringify(CV))}catch(e){}}
-function build(){AIS={...BASE};(CFG.custom||[]).forEach(c=>AIS[c.id]={n:c.n,m:c.m,u:c.u})}
-const act=()=>Object.keys(AIS).filter(k=>CFG[k]?.on!==false&&CFG[k]?.key);
-function co(){const L=act();return L.includes(CFG.coord)?CFG.coord:L[0]}
-function cur(){let c=CV.list.find(x=>x.id==CV.cur);if(!c){c={id:"c"+Date.now(),title:"Nova conversa",h:[]};CV.list.unshift(c);CV.cur=c.id}return c}
-function show(id,b){
-document.querySelectorAll(".tab").forEach(t=>t.classList.remove("on"));$("t_"+id).classList.add("on");
-document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));b.classList.add("on");
-$("drw").style.display="none";
-if(id=="mem")drawMem();if(id=="help")drawHelp();if(id=="cfg")drawCfg();
-}
-const goChat=()=>show("chat",document.querySelector("nav button"));
-function tgD(){const d=$("drw");d.style.display=d.style.display=="flex"?"none":"flex";drawCl()}
-function drawCl(){$("cl").innerHTML=CV.list.map(c=>`<div class="row" style="margin-bottom:6px"><button style="flex:1;text-align:left;${c.id==CV.cur?"border-color:var(--acc)":""}" onclick="openC('${c.id}')">${esc(c.title)}</button><button onclick="delC('${c.id}')">✕</button></div>`).join("")}
-function openC(id){CV.cur=id;saveConv();render();goChat()}
-function delC(id){if(!confirm("Apagar esta conversa?"))return;CV.list=CV.list.filter(c=>c.id!=id);if(CV.cur==id)CV.cur=null;cur();saveConv();render();drawCl()}
-function newC(){CV.cur=null;cur();saveConv();render();goChat()}
-function add(who,txt,cls=""){
-const d=document.createElement("div");d.className="m "+cls;
-const b=document.createElement("b");b.textContent=who;d.append(b,document.createTextNode(txt));
-$("chat").append(d);$("chat").scrollTop=1e9;return d;
-}
-function render(){$("chat").innerHTML="";cur().h.forEach(m=>add(m.who=="Humano"?"Você":m.who,m.txt,m.who=="Humano"?"u":""))}
-function tr(cv){return cv.h.slice(-40).map(m=>`[${m.who}]: ${m.txt}`).join("\n\n").slice(-12000)}
-function sysFor(k){
-const on=CFG.hon||["h1"],hs=H().filter(h=>on.includes(h.id)&&h.t);
-const M=(CFG.mem||[]).filter(i=>i.k=="existente").slice(-15).map(i=>"- "+i.t+": "+String(i.c).replace(/\s+/g," ").slice(0,300)).join("\n");
-const others=act().filter(x=>x!=k).map(x=>AIS[x].n).join(", ");
-const st=CFG.style=="longo"?"":"Fale casual e curto, no máximo 5 frases, sem formalidade.";
-return `Você é ${AIS[k].n}, em um chat em grupo com um humano e outras IAs (${others||"nenhuma"}). Cada IA responde uma vez por mensagem, de forma independente. Objetivo do projeto: ${CFG.goal||"ajudar no que o humano pedir"}. ${st} Regras: ${DEFR}${hs.length?"\nAJUDANTES ATIVOS (siga todos): "+hs.map(h=>h.n+": "+h.t).join(" | "):""}${CFG.brief?"\nMEMÓRIA DO PROJETO (resumo vivo, não contradiga):\n"+CFG.brief:""}${M?"\nCOISAS QUE JÁ EXISTEM:\n"+M:""}\nResponda em português, sem prefixar seu nome.`;
-}
-function err(j,r){return j?.error?.message||(typeof j?.error=="string"?j.error:"")||j?.message||JSON.stringify(j).slice(0,250)||("HTTP "+r.status)}
-async function raw(k,sys,user){
-const c=CFG[k];let r,j;
-if(k=="gemini"){
-const b={systemInstruction:{parts:[{text:sys}]},contents:[{role:"user",parts:[{text:user}]}]};
-if(CFG.web)b.tools=[{google_search:{}}];
-r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${c.model}:generateContent?key=${c.key}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)});
-j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(err(j,r));
-return j.candidates[0].content.parts.map(p=>p.text||"").join("");
-}
-r=await fetch(AIS[k].u,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+c.key},body:JSON.stringify({model:c.model,messages:[{role:"system",content:sys},{role:"user",content:user}]})});
-j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(err(j,r));
-return j.choices[0].message.content;
-}
-async function send(){
-const t=$("inp").value.trim();if(!t)return;
-const L=act();if(!L.length){show("cfg",document.querySelectorAll("nav button")[3]);alert("Adicione uma chave de API.");return}
-const cv=cur();cv.h.push({who:"Humano",txt:t});
-if(cv.title=="Nova conversa")cv.title=t.slice(0,30);
-$("inp").value="";add("Você",t,"u");saveConv();$("go").disabled=true;
-const T=tr(cv);
-await Promise.all(L.map(async k=>{
-const d=add(AIS[k].n,"pensando...");
-try{const a=await raw(k,sysFor(k),"Conversa até agora:\n\n"+T+"\n\nResponda à última mensagem do humano.");d.lastChild.textContent=a;cv.h.push({who:AIS[k].n,txt:a})}
-catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err")}
-}));
-saveConv();$("go").disabled=false;
-if(CFG.auto!==false)upBrief();
-}
-async function upBrief(show_){
-const k=co();if(!k){if(show_)alert("Adicione uma chave de API.");return}
-try{
-const a=await raw(k,"Você é o arquivista do projeto. Escreva em português.","Resumo atual:\n"+(CFG.brief||"(vazio)")+"\n\nConversa:\n"+tr(cur()).slice(-5000)+"\n\nAtualize o resumo do projeto em até 12 linhas curtas: decisões, nomes, regras, o que já foi feito e o que falta. Mantenha o que já estava e junte o novo. Responda só com o resumo.");
-CFG.brief=a.trim().slice(0,3000);persist();
-if($("brief"))$("brief").value=CFG.brief;
-if(show_)alert("Memória atualizada!");
-}catch(e){if(show_)alert("Erro: "+e.message)}
-}
-function drawMem(){
-const M=CFG.mem||[];
-$("mbox").innerHTML=`<b>🧠 Memória viva do projeto</b><br><small>As IAs recebem isso em toda mensagem. Edite à vontade.</small><textarea id="brief" rows="8">${esc(CFG.brief||"")}</textarea>
-<div class="row"><button class="p" onclick="CFG.brief=$('brief').value;persist();alert('Salvo!')">Salvar</button><button onclick="upBrief(true)">🧠 Atualizar agora</button></div>
-<label><input type="checkbox" ${CFG.auto!==false?"checked":""} onchange="CFG.auto=this.checked;persist()"> Atualizar sozinha depois de cada resposta</label><p></p>
-<b>📌 Coisas que já existem</b>
-<div class="ai"><input id="mt" placeholder="Título"><textarea id="mc" rows="3" placeholder="Regras, nomes, personagens..."></textarea><button onclick="addMem()">Guardar</button></div>
-${M.map((i,x)=>`<div class="ai"><b>${esc(i.t)}</b><div style="white-space:pre-wrap;font-size:13px;max-height:120px;overflow:auto">${esc(i.c)}</div><button onclick="delMem(${x})">🗑️</button></div>`).join("")}
-<p></p><b>💾 Backup</b><div class="row"><button onclick="bk()">⬇️ Baixar</button></div>
-<textarea id="rs" rows="3" placeholder="Cole aqui o backup para restaurar"></textarea><button onclick="rest()">⬆️ Restaurar</button>`;
-}
-function addMem(){const t=$("mt").value.trim(),c=$("mc").value.trim();if(!t||!c){alert("Preencha título e conteúdo.");return}(CFG.mem=CFG.mem||[]).push({id:"m"+Date.now(),t:t,k:"existente",c:c});persist();drawMem()}
-function delMem(i){CFG.mem=(CFG.mem||[]).filter((_,x)=>x!=i);persist();drawMem()}
-function bk(){const o={mem:CFG.mem,brief:CFG.brief,helpers:CFG.helpers,hon:CFG.hon,goal:CFG.goal,conv:CV};const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"}));a.download="backup-multi-ia.json";a.click()}
-function rest(){try{const o=JSON.parse($("rs").value);["mem","brief","helpers","hon","goal"].forEach(k=>{if(o[k]!==undefined)CFG[k]=o[k]});if(o.conv)CV=o.conv;persist();saveConv();render();drawMem();alert("Restaurado!")}catch(e){alert("Backup inválido.")}}
-function drawHelp(){
-const on=CFG.hon||["h1"];
-$("hbox").innerHTML=`<small>Marque quantos quiser: todos os marcados valem para todas as IAs ao mesmo tempo.</small><p></p>`+H().map((h,i)=>`<div class="ai"><label><input type="checkbox" ${on.includes(h.id)?"checked":""} onchange="togH('${h.id}',this.checked)"> ativo</label><input value="${esc(h.n)}" onchange="edH(${i},'n',this.value)"><textarea rows="3" onchange="edH(${i},'t',this.value)">${esc(h.t)}</textarea><button onclick="delH(${i})">🗑️</button></div>`).join("")+`<button onclick="addH()">➕ Novo ajudante</button>`;
-}
-function togH(id,v){const a=(CFG.hon||["h1"]).filter(x=>x!=id);if(v)a.push(id);CFG.hon=a;persist()}
-function edH(i,f,v){CFG.helpers=H().slice();CFG.helpers[i]={...CFG.helpers[i],[f]:v};persist()}
-function delH(i){CFG.helpers=H().filter((_,x)=>x!=i);persist();drawHelp()}
-function addH(){CFG.helpers=H().concat([{id:"h"+Date.now(),n:"Novo ajudante",t:""}]);persist();drawHelp()}
-function drawCfg(){
-$("cbox").innerHTML=`<small>As chaves ficam só neste navegador.</small><p></p>
-<b>Objetivo do projeto</b><textarea id="goal" rows="2">${esc(CFG.goal||"")}</textarea><p></p>
-<b>Jeito de falar</b><select id="sty"><option value="curto">Casual e curto</option><option value="longo">Detalhado</option></select><p></p>
-<b>IA que atualiza a memória</b><select id="coord">${Object.keys(AIS).map(k=>`<option value="${k}" ${CFG.coord==k?"selected":""}>${esc(AIS[k].n)}</option>`).join("")}</select><p></p>
-<label><input type="checkbox" id="web" ${CFG.web?"checked":""}> 🔎 Gemini pesquisa na internet (pode gastar mais limite)</label><p></p>
-${Object.entries(AIS).map(([k,a])=>{const c=CFG[k]||{};return `<div class="ai"><label><input type="checkbox" id="on_${k}" ${c.on!==false?"checked":""}> <b>${esc(a.n)}</b></label><input id="key_${k}" type="password" placeholder="Chave de API" value="${esc(c.key||"")}"><input id="mod_${k}" placeholder="Modelo" value="${esc(c.model||a.m)}"></div>`}).join("")}
-<div class="ai"><b>➕ Adicionar IA nova</b><input id="nn" placeholder="Nome"><input id="nu" placeholder="Endereço (termina em /chat/completions)"><input id="nm" placeholder="Modelo"><button onclick="addAI()">Adicionar</button></div>
-<button class="p" onclick="saveCfg()">Salvar</button>`;
-$("sty").value=CFG.style||"curto";
-}
-function saveCfg(q){
-for(const k in AIS){const o=$("on_"+k);if(o)CFG[k]={...(CFG[k]||{}),on:o.checked,key:$("key_"+k).value.trim(),model:$("mod_"+k).value.trim()||AIS[k].m}}
-CFG.goal=$("goal").value;CFG.style=$("sty").value;CFG.coord=$("coord").value;CFG.web=$("web").checked;persist();
-if(q!==true)alert("Salvo!");
-}
-function addAI(){
-const n=$("nn").value.trim(),u=$("nu").value.trim(),m=$("nm").value.trim();
-if(!n||!u||!m){alert("Preencha nome, endereço e modelo.");return}
-saveCfg(true);(CFG.custom=CFG.custom||[]).push({id:"c"+Date.now(),n:n,u:u,m:m});persist();build();drawCfg();
-}
-build();render();cur();
-if(!act().length)show("cfg",document.querySelectorAll("nav button")[3]);
-</script>
-<script>
-(function(){
-const F=String.fromCharCode(96).repeat(3);
-const css=document.createElement("style");
-css.textContent="nav{flex-wrap:wrap}nav button{flex:1 1 22%}.tl{padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--card);border-bottom:1px solid var(--bd)}.tl textarea{height:90px;font-family:monospace;font-size:13px}.tab iframe{flex:1;border:0;background:#fff;width:100%;min-height:240px}.fsx{position:fixed!important;inset:0;width:100%!important;height:100%!important;z-index:99;background:#000}#fq{display:none;position:fixed;top:10px;right:10px;z-index:100;background:#c96442;color:#fff;border:0}";
-document.head.appendChild(css);
-const mk=(t,f)=>{const b=document.createElement("button");b.textContent=t;b.onclick=f;return b};
-const hd=document.querySelector("header"),nav=document.querySelector("nav"),main=document.querySelector("main");
-hd.append(mk("📌",resumo),mk("📋",copiar),mk("🧹",limpar));
-async function resumo(){
- const k=co();if(!k){alert("Adicione uma chave de API.");return}
- const cv=cur();if(!cv.h.length){alert("Converse um pouco antes.");return}
- const d=add(AIS[k].n+" · Resumo","resumindo...");
- try{const a=await raw(k,sysFor(k),"Conversa:\n\n"+tr(cv)+"\n\nVocê é o coordenador. Entregue o RESUMO FINAL em tópicos curtos, com os próximos passos.");d.lastChild.textContent=a;cv.h.push({who:AIS[k].n,txt:a});saveConv()}
- catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err")}
-}
-async function copiar(){
- const t=cur().h.map(m=>"["+m.who+"]: "+m.txt).join("\n\n");
- if(!t){alert("Nada para copiar.");return}
- try{await navigator.clipboard.writeText(t);alert("Conversa copiada!")}catch(e){prompt("Copie:",t)}
-}
-function limpar(){if(confirm("Limpar esta conversa?")){cur().h=[];saveConv();render()}}
-let fc=null;const q=mk("✕ Sair",fo);q.id="fq";document.body.appendChild(q);
-function fo(){if(fc){fc.classList.remove("fsx");fc=null}q.style.display="none";try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}}
-function fs(f){fo();fc=f;f.classList.add("fsx");q.style.display="block";try{const p=f.requestFullscreen&&f.requestFullscreen();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
-function fill(){const o=act().map(k=>'<option value="'+k+'">'+esc(AIS[k].n)+'</option>').join("")||"<option value=''>Sem IA com chave</option>";["gai","dai"].forEach(i=>$(i).innerHTML=o)}
-function tab(id,label,html){
- const b=mk(label,()=>{show(id,b);fill()});nav.appendChild(b);
- const s=document.createElement("section");s.id="t_"+id;s.className="tab";s.innerHTML=html;main.appendChild(s);
-}
-const ext=a=>{const m=a.match(new RegExp(F+"[a-zA-Z]*\\s*([\\s\\S]*?)"+F));return m?m[1].trim():a.replace(/^\s*```[a-zA-Z]*\s*/,"").replace(/```[\s\S]*$/,"").trim()};
-const ask=(k,x,u)=>raw(k,sysFor(k)+" "+x,u);
-const rf=(f,c)=>{f.removeAttribute("src");f.setAttribute("sandbox","allow-scripts");f.srcdoc=c};
-tab("sub","🧠 Subagentes",'<div class="tl"><b>Tarefa para os subagentes</b><textarea id="st" style="height:80px;font-family:inherit" placeholder="Ex: 3 personagens, 5 magias e uma história curta"></textarea><div class="row"><button class="p" id="s1">▶ Dividir e executar</button><button id="s2">📌 Guardar na memória</button></div><small>O coordenador divide em até 4 partes, as IAs fazem ao mesmo tempo e ele junta.</small></div><div class="pad" id="sl"></div>');
-tab("game","🎮 Pré-jogo",'<div class="tl"><b>Descreva o jogo ou a mudança</b><textarea id="gd" style="height:70px;font-family:inherit" placeholder="Ex: jogo de magia de fogo contra slimes"></textarea><select id="gai"></select><div class="row"><button class="p" id="g1">✨ Criar</button><button id="g2">🔧 Melhorar</button><button id="g3">▶ Rodar</button><button id="g4">⛶ Tela cheia</button><button id="g5">🛠️ Enviar p/ Dev</button></div><small id="gs"></small><textarea id="gc" placeholder="O código aparece aqui. Pode editar."></textarea></div><iframe id="gf" sandbox="allow-scripts" allow="fullscreen"></iframe>');
-tab("dev","🛠️ Dev",'<div class="tl"><div class="row"><select id="dai" style="flex:1"></select><select id="dm" style="flex:1"><option value="gd">GDScript (Godot 4)</option><option value="html">HTML/JS (jogo web)</option><option value="fix">Corrigir meu código</option></select></div><textarea id="dt" style="height:70px;font-family:inherit" placeholder="Ex: personagem 2D que pula e coleta moedas"></textarea><div class="row"><button class="p" id="d1">✨ Gerar</button><button id="d2">🔍 Revisar com outra IA</button></div><small id="ds"></small><textarea id="do" placeholder="O código aparece aqui."></textarea><div class="row"><button id="d3">▶ Rodar (HTML)</button><button id="d4">⛶ Tela cheia</button><button id="d5">⬇️ Baixar</button><button id="d6">📋 Copiar</button></div><input id="du" placeholder="Link do jogo Godot exportado (https://...)"><button id="d7">Carregar jogo</button></div><iframe id="df" sandbox="allow-scripts" allow="fullscreen"></iframe>');
-let LS="";
-$("s1").onclick=async()=>{
- const t=$("st").value.trim();if(!t)return;
- const L=act(),c=co();if(!c){alert("Adicione uma chave de API.");return}
- const lg=$("sl");lg.innerHTML="";LS="";
- const line=(n,x)=>{const d=document.createElement("div");d.className="m";const b=document.createElement("b");b.textContent=n;d.append(b,document.createTextNode(x));lg.append(d);return d};
- $("s1").disabled=true;const d0=line(AIS[c].n+" · coordenador","dividindo...");
- try{
-  const a=await ask(c,"","Divida esta tarefa em no máximo 4 subtarefas independentes. Responda SOMENTE com uma lista JSON de textos curtos. Tarefa: "+t);
-  const P=JSON.parse(a.match(/\[[\s\S]*\]/)[0]).slice(0,4).map(String);
-  d0.lastChild.textContent=P.map((p,i)=>(i+1)+". "+p).join("\n");
-  const R=await Promise.all(P.map(async(p,i)=>{
-   const k=L[i%L.length],d=line(AIS[k].n+" · parte "+(i+1),"trabalhando...");
-   try{const r=await ask(k,"Seja objetivo.","Faça só esta subtarefa:\n"+p+"\n\n(Tarefa geral: "+t+")");d.lastChild.textContent=r;return "Parte "+(i+1)+":\n"+r}
-   catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err");return ""}
-  }));
-  const ok=R.filter(Boolean);
-  if(ok.length){const d=line(AIS[c].n+" · coordenador","juntando...");LS=await ask(c,"","Junte as partes em um resultado final organizado.\nTarefa: "+t+"\n\n"+ok.join("\n\n"));d.lastChild.textContent=LS}
- }catch(e){d0.lastChild.textContent="Erro: "+e.message;d0.classList.add("err")}
- $("s1").disabled=false;
-};
-$("s2").onclick=()=>{if(!LS){alert("Rode os subagentes antes.");return}(CFG.mem=CFG.mem||[]).push({id:"m"+Date.now(),t:"Subagentes: "+$("st").value.slice(0,30),k:"existente",c:LS});persist();alert("Guardado na memória!")};
-const SG="Você cria mini-jogos em um único arquivo HTML, com CSS e JavaScript embutidos, sem bibliotecas externas, que funcionem bem em celular com toque. Responda só com o código em um bloco de código html.";
-async function mg(imp){
- const k=$("gai").value,d=$("gd").value.trim(),old=$("gc").value.trim();
- if(!k){alert("Adicione uma chave de API e salve.");return}
- if(!d){alert("Descreva o jogo.");return}
- $("gs").textContent="Criando, aguarde...";
- try{const a=await ask(k,SG,imp&&old?"Código atual:\n"+old+"\n\nMude assim: "+d:"Crie este jogo: "+d);const c=ext(a);$("gc").value=c;rf($("gf"),c);$("gs").textContent="Pronto! Teste abaixo."}
- catch(e){$("gs").textContent="Erro: "+e.message}
-}
-$("g1").onclick=()=>mg(false);$("g2").onclick=()=>mg(true);
-$("g3").onclick=()=>rf($("gf"),$("gc").value);$("g4").onclick=()=>fs($("gf"));
-$("g5").onclick=()=>{$("do").value=$("gc").value;alert("Enviado para a aba Dev.")};
-const DS={gd:"Você é especialista em Godot 4 e GDScript (@export, @onready, signal.connect, CharacterBody2D). Responda só com o código GDScript em um bloco de código e, depois, em até 3 linhas, em qual nó anexar o script.",html:SG,fix:"Você revisa e corrige código. Liste em até 5 linhas os erros e entregue a versão corrigida completa em um bloco de código."};
-async function dv(k,x,u){
- $("ds").textContent="Trabalhando...";
- try{const a=await ask(k,"Você só trabalha com código e testes de jogo. "+x,u);const c=ext(a);if(c)$("do").value=c;$("ds").textContent=a.replace(new RegExp(F+"[\\s\\S]*?"+F,"g"),"").trim().slice(0,300)||"Pronto!"}
- catch(e){$("ds").textContent="Erro: "+e.message}
-}
-$("d1").onclick=()=>{
- const k=$("dai").value,t=$("dt").value.trim(),m=$("dm").value,old=$("do").value.trim();
- if(!k){alert("Adicione uma chave de API e salve.");return}
- if(!t){alert("Descreva o que quer.");return}
- dv(k,DS[m],(m=="fix"||old)&&old?"Código atual:\n"+old+"\n\nPedido: "+t:"Pedido: "+t);
-};
-$("d2").onclick=()=>{
- const c=$("do").value.trim();if(!c){alert("Gere ou cole um código antes.");return}
- const L=act(),u=$("dai").value,k=L.filter(x=>x!=u)[0]||u;
- if(!k){alert("Adicione uma chave de API.");return}
- dv(k,DS.fix,"Você é o testador. Procure erros e casos que quebram o jogo. Código:\n"+c);
-};
-$("d3").onclick=()=>{if($("dm").value=="gd"){alert("GDScript não roda aqui. Baixe e use no Godot.");return}rf($("df"),$("do").value)};
-$("d4").onclick=()=>fs($("df"));
-$("d5").onclick=()=>{
- const c=$("do").value;if(!c){alert("Nada para baixar.");return}
- const m=$("dm").value,a=document.createElement("a");
- a.href=URL.createObjectURL(new Blob([c],{type:"text/plain"}));a.download=m=="gd"?"script.gd":m=="html"?"jogo.html":"codigo.txt";a.click();
-};
-$("d6").onclick=async()=>{const c=$("do").value;if(!c)return;try{await navigator.clipboard.writeText(c);alert("Copiado!")}catch(e){prompt("Copie:",c)}};
-$("d7").onclick=()=>{
- const u=$("du").value.trim();if(!/^https:\/\//.test(u)){alert("Cole um link que comece com https://");return}
- const f=$("df");f.removeAttribute("srcdoc");f.setAttribute("sandbox","allow-scripts allow-same-origin allow-pointer-lock allow-popups");f.src=u;
-};
-})();
-                                                                                                        </script>
-<script>
-(function(){
-var dt=document.getElementById("dt");if(!dt)return;
-var NEW=[
-{id:"n8",n:"Modelagem 3D",t:"Ajude a modelar objetos 3D usando só formas simples (cubo, esfera, cilindro, cone, cápsula): liste as partes, tamanhos, posições e como juntá-las no Godot 4 ou no three.js."},
-{id:"n9",n:"Construção de Cenário",t:"Ajude a construir cenários 3D: onde ficam chão, paredes, árvores, torres e obstáculos, com medidas e posições em x, y e z, e como montar tudo por código, sem arquivos externos."},
-{id:"n10",n:"Gráficos e Pintura",t:"Ajude na pintura e nos gráficos 3D: paleta de cores, materiais, luz, sombras, névoa e efeitos, usando só cores e materiais simples do Godot 4 ou do three.js, sem texturas externas."}
+const DEFAULT_SUBAGENTS = [
+  {id:"s1",name:"Modelador",task:"Modelar objetos 3D com formas simples e indicar partes, tamanhos e posições.",enabled:true,ai:""},
+  {id:"s2",name:"Construtor",task:"Planejar o cenário: chão, paredes, árvores, torres e obstáculos, com posições x, y e z.",enabled:true,ai:""},
+  {id:"s3",name:"Pintor",task:"Definir cores, materiais, luz, sombras e névoa.",enabled:true,ai:""},
+  {id:"s4",name:"Programador",task:"Escrever o código que conecta os sistemas e faz o projeto funcionar.",enabled:true,ai:""},
+  {id:"s5",name:"Testador",task:"Procurar erros, casos extremos e formas de quebrar o resultado.",enabled:true,ai:""}
 ];
-var have=H().map(function(h){return h.id}),add=NEW.filter(function(n){return have.indexOf(n.id)<0});
-if(add.length){CFG.helpers=H().concat(add);persist()}
-var TP=[
-["Jogo 3D completo (Godot 4)","gd","Jogo 3D para Godot 4. Um único script GDScript para anexar a um Node3D vazio, que monta tudo por código em _ready(): chão com colisão (StaticBody3D com MeshInstance3D e CollisionShape3D), luz (DirectionalLight3D), câmera em terceira pessoa que segue o jogador, jogador (CharacterBody3D) com movimento por Input.get_vector, pulo e gravidade, e 5 inimigos (cubos vermelhos) que perseguem o jogador. Use a sintaxe do Godot 4."],
-["Jogo 3D na web (three.js)","html","Jogo 3D para celular com three.js. Use a biblioteca de https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js (pode usar essa biblioteca externa). Um mago em terceira pessoa num chão grande, com joystick virtual para andar, botão de pular e botão de fogo que mira no inimigo mais próximo. 5 inimigos (cubos vermelhos) que perseguem o jogador; o dano deve ser por segundo, não por quadro. Remova bolas de fogo que passam do limite do mapa, trate a rotação da tela com resize, e faça barra de vida, tela de vitória e de derrota com botão para jogar de novo."],
-["Personagem feito de formas (Godot 4)","gd","Modelagem 3D só com formas simples para Godot 4: crie por código (GDScript, em _ready) um personagem mago feito de formas primitivas (cápsula, esferas, cilindros, cone), com chapéu, cajado e cores diferentes, dentro de um Node3D."],
-["Cenário 3D (Godot 4)","gd","Cenário 3D para Godot 4 montado por código: uma ilha com chão, árvores feitas de cilindro e esfera, pedras, uma torre, névoa e luz de pôr do sol (WorldEnvironment e DirectionalLight3D). Um único script para anexar a um Node3D vazio."]
-];
-var box=document.createElement("div");
-box.innerHTML='<b>🎲 Modelos 3D</b><div class="row"><select id="tpl" style="flex:1">'+TP.map(function(t,i){return '<option value="'+i+'">'+t[0]+'</option>'}).join("")+'</select><button id="tpu">📝 Usar modelo</button></div><button id="h3d">🎲 Ativar ajudantes 3D</button>';
-box.style.cssText="display:flex;flex-direction:column;gap:6px";
-dt.parentNode.insertBefore(box,dt);
-document.getElementById("tpu").onclick=function(){
- var t=TP[+document.getElementById("tpl").value];
- dt.value=t[2];document.getElementById("dm").value=t[1];
-};
-document.getElementById("h3d").onclick=function(){
- var on=CFG.hon||["h1"];
- ["n8","n9","n10"].forEach(function(i){if(on.indexOf(i)<0)on=on.concat([i])});
- CFG.hon=on;persist();alert("Ajudantes 3D ativados! Veja na aba Ajudantes.");
-};
-})();
-</script>
-<script>
-(function(){
-var s=document.getElementById("t_sub");if(!s)return;
-var RES="";
-var DEF=[
-{id:"s1",n:"Modelador",t:"modelar objetos 3D com formas simples (cubo, esfera, cilindro, cone): lista de partes, tamanhos e posições"},
-{id:"s2",n:"Construtor",t:"construir o cenário: chão, paredes, árvores, torres e obstáculos, com medidas e posições x, y, z"},
-{id:"s3",n:"Pintor",t:"cores, materiais, luz, sombra e névoa usando só cores simples"},
-{id:"s4",n:"Programador",t:"escrever o código que liga tudo e faz o jogo funcionar"},
-{id:"s5",n:"Testador",t:"procurar erros e formas de quebrar o jogo, e propor correções"}
-];
-function S(){if(!CFG.subs)CFG.subs=DEF.map(function(d){return {id:d.id,n:d.n,t:d.t,on:true,k:""}});return CFG.subs}
-var box=document.createElement("div");box.className="tl";
-s.insertBefore(box,document.getElementById("sl"));
-function draw(){
- var L=act();
- box.innerHTML='<b>👥 Subagentes fixos</b><small>Cada um tem uma especialidade e uma IA. Os marcados trabalham ao mesmo tempo; o Testador revisa depois e o coordenador junta tudo.</small>'
- +S().map(function(a,i){return '<div class="ai"><label><input type="checkbox" data-i="'+i+'" data-f="on"'+(a.on?" checked":"")+'> ativo</label><input data-i="'+i+'" data-f="n" value="'+esc(a.n)+'"><textarea rows="2" data-i="'+i+'" data-f="t">'+esc(a.t)+'</textarea><select data-i="'+i+'" data-f="k"><option value="">IA automática</option>'+L.map(function(k){return '<option value="'+k+'"'+(a.k==k?" selected":"")+'>'+esc(AIS[k].n)+'</option>'}).join("")+'</select><button data-del="'+i+'">🗑️</button></div>'}).join("")
- +'<div class="row"><button data-add="1">➕ Novo subagente</button><button class="p" id="fr">▶ Rodar subagentes fixos</button><button id="fm">📌 Guardar na memória</button></div><small>Escreva a tarefa na caixa de cima. Cada subagente ativo usa 1 chamada de IA, mais 2 do coordenador.</small>';
-}
-box.onchange=function(e){var t=e.target,i=t.dataset.i;if(i===undefined)return;S()[i][t.dataset.f]=t.dataset.f=="on"?t.checked:t.value;persist()};
-box.onclick=function(e){
- var t=e.target;
- if(t.dataset.del!==undefined){S().splice(+t.dataset.del,1);persist();draw()}
- else if(t.dataset.add){S().push({id:"s"+Date.now(),n:"Novo subagente",t:"",on:true,k:""});persist();draw()}
- else if(t.id=="fr")run();
- else if(t.id=="fm")savem();
-};
-function savem(){
- if(!RES){alert("Rode os subagentes antes.");return}
- (CFG.mem=CFG.mem||[]).push({id:"m"+Date.now(),t:"Subagentes: "+$("st").value.slice(0,30),k:"existente",c:RES});persist();alert("Guardado na memória!");
-}
-async function run(){
- var t=$("st").value.trim();if(!t){alert("Escreva a tarefa na caixa de cima.");return}
- var L=act(),c=co();if(!c){alert("Adicione uma chave de API.");return}
- var A=S().filter(function(a){return a.on});
- if(!A.length){alert("Marque ao menos um subagente.");return}
- var lg=$("sl");lg.innerHTML="";RES="";
- function line(n,x){var d=document.createElement("div");d.className="m";var b=document.createElement("b");b.textContent=n;d.append(b,document.createTextNode(x));lg.append(d);return d}
- function pick(a,i){return L.indexOf(a.k)>-1?a.k:L[i%L.length]}
- var W=A.filter(function(a){return !/test/i.test(a.n)}),T=A.filter(function(a){return /test/i.test(a.n)});
- var btn=$("fr");btn.disabled=true;
- try{
-  var R=await Promise.all(W.map(async function(a,i){
-   var k=pick(a,i),d=line(a.n+" · "+AIS[k].n,"trabalhando...");
-   try{
-    var x=await raw(k,sysFor(k)+" Você é o subagente "+a.n+". Sua especialidade: "+a.t+". Seja objetivo (até 12 linhas). Se entregar código, coloque completo em um bloco de código.","Tarefa geral: "+t+"\nFaça só a sua parte.");
-    d.lastChild.textContent=x;return a.n+":\n"+x;
-   }catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err");return ""}
-  }));
-  var out=R.filter(Boolean);
-  if(T.length&&out.length){
-   var TR=await Promise.all(T.map(async function(a,i){
-    var k=pick(a,W.length+i),d=line(a.n+" · "+AIS[k].n,"revisando...");
-    try{
-     var x=await raw(k,sysFor(k)+" Você é o subagente "+a.n+". Sua especialidade: "+a.t+". Seja objetivo (até 12 linhas).","Tarefa geral: "+t+"\nRevise o trabalho da equipe abaixo, aponte erros e proponha correções.\n\n"+out.join("\n\n"));
-     d.lastChild.textContent=x;return a.n+" (revisão):\n"+x;
-    }catch(e){d.lastChild.textContent="Erro: "+e.message;d.classList.add("err");return ""}
-   }));
-   out=out.concat(TR.filter(Boolean));
-  }
-  if(!out.length)throw new Error("nenhum subagente respondeu");
-  var dc=line(AIS[c].n+" · coordenador","juntando tudo...");
-  RES=await raw(c,sysFor(c),"Junte o trabalho dos subagentes em um resultado final organizado, corrigindo conflitos e aplicando as correções do testador. Se houver código, entregue UM código final completo em um bloco de código. Fora do código, seja breve.\nTarefa: "+t+"\n\n"+out.join("\n\n"));
-  dc.lastChild.textContent=RES;
- }catch(e){line("Erro",e.message).classList.add("err")}
- btn.disabled=false;
-}
-var nb=document.querySelectorAll("nav button");
-for(var i=0;i<nb.length;i++)if(nb[i].textContent.indexOf("Subagentes")>-1){(function(b){var o=b.onclick;b.onclick=function(){o();draw()}})(nb[i])}
-draw();
-})();
-</script>
-<script>
-(function(){
-if(window.__eq)return;
-var GD=document.getElementById("gd"),DT=document.getElementById("dt");
-if(!GD||!DT)return;
-window.__eq=1;
-var F=String.fromCharCode(96).repeat(3);
-function ext(a){
- var m=a.match(new RegExp(F+"[a-zA-Z]*\\s*([\\s\\S]*?)"+F));
- if(m)return m[1].trim();
- return a.replace(new RegExp("^\\s*"+F+"[a-zA-Z]*\\s*"),"").replace(new RegExp(F+"[\\s\\S]*$"),"").trim();
-}
-var SYSM={
- html:"Entregue UM arquivo HTML completo (CSS e JavaScript embutidos, sem bibliotecas externas; se o jogo for 3D, use three.js r128 de https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js), que funcione no celular com toque, sem cortar nada, em um bloco de código.",
- gd:"Entregue UM script GDScript completo para Godot 4 (sintaxe do Godot 4: @export, @onready, signal.connect), sem cortar nada, em um bloco de código, e depois, em até 3 linhas, diga em qual nó anexar.",
- fix:"Corrija e melhore o código recebido e entregue a versão completa, sem cortar nada, em um bloco de código."
-};
-function roles(){
- var L=act();if(!L.length)return null;
- var g=L.indexOf(CFG.ger)>-1?CFG.ger:(L.indexOf("gemini")>-1?"gemini":L[0]);
- var c=L.indexOf(CFG.cmd)>-1?CFG.cmd:(L.filter(function(x){return x!=g})[0]||g);
- var w=L.filter(function(x){return x!=g&&x!=c});
- if(!w.length)w=[c!=g?c:g];
- return {c:c,g:g,w:w};
-}
-var DEFS={gemini:"código, texto longo e visão geral",groq:"revisão rápida e lógica",openrouter:"nomes, ideias e textos curtos",cohere:"textos e português",mistral:"revisão e organização",cerebras:"resumos rápidos"};
-function spec(k){return (CFG.spec&&CFG.spec[k])||DEFS[k]||"tarefas gerais"}
-var cfgs={};
-function panel(id,anchor,o){
- cfgs[id]=o;
- var P=document.createElement("div");P.className="ai";
- P.innerHTML='<b>👑 Equipe: Comandante, Gerente e Operários</b><small>O Comandante faz o plano e revisa no fim. O Gerente distribui as partes, junta tudo e corrige. Os Operários cuidam dos detalhes ao mesmo tempo.</small>'
- +'<div class="row"><select id="'+id+'c" style="flex:1"></select><select id="'+id+'g" style="flex:1"></select></div>'
- +'<label><input type="checkbox" id="'+id+'r" checked> revisão final do Comandante</label>'
- +(o.cur?'<label><input type="checkbox" id="'+id+'o"> partir do código atual</label>':'')
- +'<button class="p" id="'+id+'b">▶ Rodar equipe</button><div id="'+id+'l"></div>';
- var a=document.getElementById(anchor);a.parentNode.insertBefore(P,a);
- document.getElementById(id+"c").onchange=function(){CFG.cmd=this.value;persist()};
- document.getElementById(id+"g").onchange=function(){CFG.ger=this.value;persist()};
- document.getElementById(id+"b").onclick=function(){go(id)};
-}
-function fill(){
- var L=act();
- Object.keys(cfgs).forEach(function(id){
-  var c=document.getElementById(id+"c"),g=document.getElementById(id+"g");
-  if(!c||!g)return;
-  var opt=function(sel){return L.map(function(k){return '<option value="'+k+'"'+(sel==k?" selected":"")+'>'+esc(AIS[k].n)+'</option>'}).join("")};
-  c.innerHTML='<option value="">👑 Comandante (auto)</option>'+opt(CFG.cmd);
-  g.innerHTML='<option value="">📋 Gerente (auto)</option>'+opt(CFG.ger);
- });
-}
-panel("eqg","gs",{task:function(){return GD.value},mode:function(){return "html"},code:function(){return document.getElementById("gc").value},cur:1,
- set:function(c){document.getElementById("gc").value=c;var f=document.getElementById("gf");f.removeAttribute("src");f.setAttribute("sandbox","allow-scripts");f.srcdoc=c},
- st:function(t){document.getElementById("gs").textContent=t}});
-panel("eqd","ds",{task:function(){return DT.value},mode:function(){return document.getElementById("dm").value},code:function(){return document.getElementById("do").value},cur:1,
- set:function(c){document.getElementById("do").value=c},
- st:function(t){document.getElementById("ds").textContent=t}});
-fill();
-var nb=document.querySelectorAll("nav button");
-for(var i=0;i<nb.length;i++){var t=nb[i].textContent;if(t.indexOf("Pré-jogo")>-1||t.indexOf("Dev")>-1){(function(b){var o=b.onclick;b.onclick=function(){o();fill()}})(nb[i])}}
-async function go(id){
- var o=cfgs[id],task=o.task().trim();
- if(!task){alert("Descreva o que quer na caixa de cima.");return}
- var R=roles();if(!R){alert("Adicione uma chave de API.");return}
- var lg=document.getElementById(id+"l");lg.innerHTML="";
- var btn=document.getElementById(id+"b");btn.disabled=true;
- function line(n,x){var d=document.createElement("div");d.className="m";var b=document.createElement("b");b.textContent=n;d.append(b,document.createTextNode(x));lg.append(d);return d}
- var mode=o.mode(),SYS=SYSM[mode]||SYSM.html;
- var chk=document.getElementById(id+"o"),cur=((chk&&chk.checked)||mode=="fix")?o.code().trim():"";
- try{
-  o.st("Equipe trabalhando...");
-  var d1=line("👑 "+AIS[R.c].n+" · Comandante","fazendo o plano...");
-  var visao="",areas=["detalhes visuais","regras e controles","efeitos e sons"];
-  try{
-   var a=await raw(R.c,sysFor(R.c)+" Você é o Comandante da equipe: define a visão e as áreas de detalhe.","Pedido: "+task+(cur?"\n(Já existe um código que será melhorado.)":"")+'\nResponda SOMENTE com JSON no formato {"visao":"3 frases","areas":["área 1","área 2","área 3"]} com 3 ou 4 áreas de detalhe.');
-   var j=JSON.parse(a.match(/\{[\s\S]*\}/)[0]);
-   visao=String(j.visao||"");
-   if(j.areas&&j.areas.length)areas=j.areas.slice(0,4).map(String);
-  }catch(e){}
-  d1.lastChild.textContent=(visao||"Plano padrão.")+"\nÁreas: "+areas.join(" · ");
-  var d2=line("📋 "+AIS[R.g].n+" · Gerente","distribuindo as partes...");
-  var plan=areas.map(function(ar,i){return {k:R.w[i%R.w.length],area:ar}});
-  try{
-   var lista=R.w.map(function(k){return k+": "+spec(k)}).join("\n");
-   var b=await raw(R.g,sysFor(R.g)+" Você é o Gerente: distribui as áreas entre os operários.","Áreas:\n"+areas.map(function(x,i){return (i+1)+". "+x}).join("\n")+"\nOperários (id: especialidade):\n"+lista+'\nResponda SOMENTE com JSON {"1":"id","2":"id"} dizendo qual operário faz cada área (use só os ids da lista).');
-   var m=JSON.parse(b.match(/\{[\s\S]*\}/)[0]);
-   plan=areas.map(function(ar,i){var k=m[String(i+1)];return {k:R.w.indexOf(k)>-1?k:R.w[i%R.w.length],area:ar}});
-  }catch(e){}
-  d2.lastChild.textContent=plan.map(function(p){return AIS[p.k].n+" → "+p.area}).join("\n");
-  var rows=plan.map(function(p){return {p:p,d:line("🔧 "+AIS[p.k].n+" · "+p.area,"trabalhando...")}});
-  var res=await Promise.all(rows.map(async function(r){
-   try{
-    var x=await raw(r.p.k,sysFor(r.p.k)+" Você é Operário: cuida só do detalhe pedido. Seja direto, até 25 linhas; se for código, em bloco de código.","Pedido geral: "+task+"\nVisão: "+visao+"\nSua área: "+r.p.area+"\nTipo de entrega final: "+SYS);
-    r.d.lastChild.textContent=x;return "ÁREA "+r.p.area+" ("+AIS[r.p.k].n+"):\n"+x;
-   }catch(e){r.d.lastChild.textContent="Erro: "+e.message;r.d.classList.add("err");return ""}
-  }));
-  var ok=res.filter(Boolean);
-  var d3=line("📋 "+AIS[R.g].n+" · Gerente","juntando tudo em um arquivo...");
-  var out=await raw(R.g,sysFor(R.g)+" Você é o Gerente e integra o trabalho da equipe. "+SYS,"Pedido: "+task+"\nVISÃO: "+visao+(cur?"\n\nCÓDIGO ATUAL (melhore-o):\n"+cur:"")+"\n\nCONTRIBUIÇÕES DOS OPERÁRIOS (use o que fizer sentido, sem repetir):\n"+ok.join("\n\n"));
-  var code=ext(out);
-  d3.lastChild.textContent="Código pronto ("+code.length+" caracteres).";
-  if(document.getElementById(id+"r").checked&&code){
-   var d4=line("👑 "+AIS[R.c].n+" · Comandante","revisando...");
-   try{
-    var rv=await raw(R.c,sysFor(R.c)+" Você é o Comandante e revisa o resultado.","Pedido: "+task+"\nRevise o código abaixo. Liste em até 4 linhas só problemas GRAVES (não funciona, trava, botão que não responde, código cortado). Se estiver bom, responda só: aprovado.\n\n"+code);
-    d4.lastChild.textContent=rv;
-    if(!/^\s*aprovado/i.test(rv)){
-     var d5=line("📋 "+AIS[R.g].n+" · Gerente","corrigindo...");
-     var fx=await raw(R.g,sysFor(R.g)+" "+SYS,"Corrija estes problemas e entregue o arquivo completo.\nPROBLEMAS:\n"+rv+"\n\nCÓDIGO:\n"+code);
-     var nc=ext(fx);
-     if(nc&&nc.length>200){code=nc;d5.lastChild.textContent="Corrigido ("+code.length+" caracteres).";}else d5.lastChild.textContent="Não consegui corrigir; mantive a versão anterior.";
+
+let CFG = (() => {
+  const current = loadJSON("multiia_cfg", null);
+  if (current) return current;
+  const legacy = loadJSON("cfg", {});
+  // Migra as configurações antigas, mas descarta chaves que estavam salvas no navegador.
+  Object.keys(BASE).forEach(k => {
+    if (legacy[k]) {
+      legacy[k].enabled = legacy[k].enabled ?? legacy[k].on ?? true;
+      delete legacy[k].key;
     }
-   }catch(e){d4.lastChild.textContent="Erro: "+e.message;d4.classList.add("err")}
-  }
-  if(code)o.set(code);
-  o.st(code?"Equipe terminou! Teste o resultado.":"A equipe não entregou código.");
- }catch(e){line("Erro",e.message).classList.add("err");o.st("Erro: "+e.message)}
- btn.disabled=false;
-}
+  });
+  legacy.projectBrief = legacy.projectBrief ?? legacy.brief ?? "";
+  legacy.memoryItems = legacy.memoryItems ?? (legacy.mem || []).map((m,i)=>({id:m.id||("oldmem"+i),title:m.t||"Informação",kind:m.k||"existing",content:m.c||""}));
+  legacy.enabledHelpers = legacy.enabledHelpers ?? legacy.hon ?? ["h1"];
+  legacy.style = legacy.style === "longo" ? "detailed" : (legacy.style === "curto" ? "short" : (legacy.style||"short"));
+  legacy.geminiSearch = legacy.geminiSearch ?? legacy.web ?? false;
+  legacy.autoBrief = legacy.autoBrief ?? legacy.auto ?? false;
+  legacy.helpers = (legacy.helpers || DEFAULT_HELPERS).map(h=>({id:h.id,name:h.name||h.n||"Ajudante",text:h.text||h.t||""}));
+  legacy.custom = (legacy.custom||[]).map(c=>({id:c.id,name:c.name||c.n||"IA personalizada",model:c.model||c.m||"",url:c.url||c.u||""}));
+  legacy.custom.forEach(c=>{if(legacy[c.id]){legacy[c.id].enabled=legacy[c.id].enabled??legacy[c.id].on??true;delete legacy[c.id].key;}});
+  legacy.coordinator = legacy.coordinator || legacy.coord || "gemini";
+  try { localStorage.removeItem("cfg"); } catch {}
+  return legacy;
 })();
-</script></body>
+let CONV = (() => {
+  const current = loadJSON("multiia_conversations", null);
+  if (current) return current;
+  const legacy = loadJSON("v6conv", {list:[],cur:null});
+  return {list:(legacy.list||[]).map(c=>({id:c.id,title:c.title||"Conversa",messages:(c.messages||c.h||[]).map(m=>({who:m.who||"IA",text:m.text??m.txt??"",error:!!m.error}))})),current:legacy.current||legacy.cur||null};
+})();
+let AI = {};
+let LAST_SUB_RESULT = "";
+let REQUESTS = new Set();
+
+function loadJSON(key,fallback){try{const value=JSON.parse(localStorage.getItem(key)||"null");return value&&typeof value==="object"?value:fallback}catch{return fallback}}
+function persistConfig(){
+  // API keys are deliberately excluded from persistent browser storage.
+  const safe = {...CFG};
+  Object.keys(BASE).forEach(k=>{if(safe[k]){safe[k]={...safe[k]};delete safe[k].key}});
+  (safe.custom||[]).forEach(c=>{if(safe[c.id]){safe[c.id]={...safe[c.id]};delete safe[c.id].key}});
+  try{localStorage.setItem("multiia_cfg",JSON.stringify(safe))}catch{}
+}
+function saveConversations(){try{localStorage.setItem("multiia_conversations",JSON.stringify(CONV))}catch{alert("O armazenamento do navegador está cheio. Exporte um backup e apague conversas antigas.")}}
+function helpers(){return Array.isArray(CFG.helpers)?CFG.helpers:DEFAULT_HELPERS}
+function subagents(){return Array.isArray(CFG.subagents)?CFG.subagents:DEFAULT_SUBAGENTS}
+function buildAI(){AI={...BASE};(CFG.custom||[]).forEach(c=>{if(c&&c.id)AI[c.id]={name:c.name||"IA personalizada",model:c.model||"",url:c.url||""}})}
+function activeAIs(){return Object.keys(AI).filter(k=>CFG[k]?.enabled!==false&&String(CFG[k]?.key||"").trim())}
+function coordinator(){const active=activeAIs();if(!active.length)return "";return active.includes(CFG.coordinator)?CFG.coordinator:(active.includes("gemini")?"gemini":active[0])}
+function currentConversation(){
+  let c=CONV.list.find(x=>x.id===CONV.current);
+  if(!c){c={id:"chat_"+Date.now()+"_"+Math.random().toString(36).slice(2,7),title:"Nova conversa",messages:[]};CONV.list.unshift(c);CONV.current=c.id}
+  if(!Array.isArray(c.messages))c.messages=[];
+  return c;
+}
+function showTab(name){
+  document.querySelectorAll(".tab").forEach(el=>el.classList.toggle("active",el.id==="tab-"+name));
+  document.querySelectorAll("#tabs button").forEach(el=>el.classList.toggle("active",el.dataset.tab===name));
+  $("drawer").style.display="none";
+  if(name==="mem")drawMemory();
+  if(name==="help")drawHelpers();
+  if(name==="cfg")drawConfig();
+  if(name==="sub")drawSubagents();
+  if(name==="game"||name==="dev")fillAISelects();
+}
+function addMessage(who,text,kind=""){
+  const d=document.createElement("div");d.className="message "+kind;
+  const b=document.createElement("b");b.textContent=who;
+  const body=document.createElement("div");body.textContent=String(text??"");
+  d.append(b,body);$("chat").append(d);$("chat").scrollTop=$("chat").scrollHeight;
+  return body;
+}
+function renderChat(){
+  $("chat").replaceChildren();
+  currentConversation().messages.forEach(m=>addMessage(m.who==="Humano"?"Você":m.who,m.text,m.who==="Humano"?"user":m.error?"error":""));
+}
+function renderConversationList(){
+  $("conversationList").replaceChildren();
+  CONV.list.forEach(c=>{
+    const row=document.createElement("div");row.className="row";row.style.marginBottom="6px";
+    const open=document.createElement("button");open.style.textAlign="left";open.textContent=c.title||"Conversa";
+    if(c.id===CONV.current)open.style.borderColor="var(--acc)";
+    open.onclick=()=>{CONV.current=c.id;saveConversations();renderChat();showTab("chat")};
+    const del=document.createElement("button");del.textContent="✕";del.title="Apagar conversa";
+    del.onclick=()=>{if(!confirm("Apagar esta conversa?"))return;CONV.list=CONV.list.filter(x=>x.id!==c.id);if(CONV.current===c.id)CONV.current=null;currentConversation();saveConversations();renderChat();renderConversationList()};
+    row.append(open,del);$("conversationList").append(row);
+  });
+}
+function newConversation(){CONV.current=null;currentConversation();saveConversations();renderChat();renderConversationList();showTab("chat")}
+function transcript(c=currentConversation(),limit=40){
+  return c.messages.slice(-limit).map(m=>`[${m.who}]: ${m.text}`).join("\n\n").slice(-16000);
+}
+function projectMemory(){
+  const items=(CFG.memoryItems||[]).filter(x=>x.kind==="existing").slice(-20);
+  return items.map(x=>"- "+x.title+": "+String(x.content).replace(/\s+/g," ").slice(0,350)).join("\n");
+}
+function systemPrompt(key){
+  const enabled=CFG.enabledHelpers||["h1"];
+  const selected=helpers().filter(h=>enabled.includes(h.id)&&h.text);
+  const memory=projectMemory();
+  const others=activeAIs().filter(k=>k!==key).map(k=>AI[k].name).join(", ");
+  const style=CFG.style==="detailed"?"Explique com detalhes e exemplos.":"Fale casual e de forma objetiva, sem formalidade excessiva.";
+  return `Você é ${AI[key].name}, integrante de um chat em grupo com um humano e outras IAs (${others||"nenhuma"}). Cada IA responde uma vez por mensagem, de forma independente. Objetivo do projeto: ${CFG.goal||"ajudar no que o humano pedir"}. ${style} Regras: ${DEFAULT_RULES}${selected.length?"\nAJUDANTES ATIVOS (siga as especialidades): "+selected.map(h=>h.name+": "+h.text).join(" | "):""}${CFG.projectBrief?"\nMEMÓRIA DO PROJETO (resumo vivo):\n"+CFG.projectBrief:""}${memory?"\nCOISAS QUE JÁ EXISTEM:\n"+memory:""}\nResponda em português, sem prefixar seu nome.`;
+}
+function extractCode(answer){
+  const s=String(answer||"").trim();
+  const match=s.match(/```(?:html|javascript|js|gdscript|gd)?\s*([\s\S]*?)```/i);
+  if(match)return match[1].trim();
+  return s.replace(/^```[a-zA-Z]*\s*/,"").replace(/\s*```$/,"").trim();
+}
+function responseError(data,response){
+  return data?.error?.message||(typeof data?.error==="string"?data.error:"")||data?.message||("HTTP "+response.status);
+}
+async function fetchWithTimeout(url,options,timeout=90000){
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);
+  try{return await fetch(url,{...options,signal:controller.signal})}
+  finally{clearTimeout(timer)}
+}
+async function callAI(key,system,user){
+  const config=CFG[key]||{};
+  const apiKey=String(config.key||"").trim();
+  if(!apiKey)throw new Error("Esta IA não tem chave de API nesta sessão.");
+  let response,data;
+  if(key==="gemini"){
+    const model=config.model||AI[key].model;
+    const body={systemInstruction:{parts:[{text:system}]},contents:[{role:"user",parts:[{text:user}]}]};
+    if(CFG.geminiSearch)body.tools=[{google_search:{}}];
+    response=await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)
+    });
+    data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(responseError(data,response));
+    const parts=data?.candidates?.[0]?.content?.parts||[];
+    const text=parts.map(p=>p.text||"").join("").trim();
+    if(!text)throw new Error("A IA não retornou texto. Verifique o modelo ou o limite da API.");
+    return text;
+  }
+  const url=AI[key]?.url;
+  if(!url||!/^https:\/\//i.test(url))throw new Error("Endereço HTTPS da API inválido.");
+  const body={model:config.model||AI[key].model,messages:[{role:"system",content:system},{role:"user",content:user}]};
+  response=await fetchWithTimeout(url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+apiKey},body:JSON.stringify(body)});
+  data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(responseError(data,response));
+  const content=data?.choices?.[0]?.message?.content;
+  const text=Array.isArray(content)?content.map(x=>x.text||"").join(""):content;
+  if(!text)throw new Error("A IA não retornou texto. Verifique o modelo ou o limite da API.");
+  return String(text);
+}
+async function sendMessage(){
+  const text=$("messageInput").value.trim();if(!text)return;
+  const list=activeAIs();if(!list.length){alert("Configure pelo menos uma IA e informe sua chave de API.");showTab("cfg");return}
+  const c=currentConversation();c.messages.push({who:"Humano",text});
+  if(c.title==="Nova conversa")c.title=text.slice(0,36);
+   $("messageInput").value="";addMessage("Você",text,"user");saveConversations();renderConversationList();
+  $("sendBtn").disabled=true;
+  const context=transcript(c);
+  const results=await Promise.all(list.map(async key=>{
+    const body=addMessage(AI[key].name,"Pensando...");
+    try{
+      const answer=await callAI(key,systemPrompt(key),"Conversa até agora:\n\n"+context+"\n\nResponda à última mensagem do humano.");
+      body.textContent=answer;c.messages.push({who:AI[key].name,text:answer});
+    }catch(error){body.textContent="Erro: "+error.message;body.parentElement.classList.add("error");c.messages.push({who:AI[key].name,text:"Erro: "+error.message,error:true})}
+  }));
+  saveConversations();$("sendBtn").disabled=false;
+  if(CFG.autoBrief===true)updateBrief(false);
+}
+async function updateBrief(showAlert=true){
+  const key=coordinator();if(!key){if(showAlert)alert("Configure uma IA com chave.");return}
+  try{
+    const answer=await callAI(key,"Você é o arquivista do projeto. Escreva em português.","Resumo atual:\n"+(CFG.projectBrief||"(vazio)")+"\n\nConversa:\n"+transcript(currentConversation()).slice(-6500)+"\n\nAtualize o resumo em até 15 linhas curtas: decisões, nomes, regras, o que já foi feito e o que falta. Preserve as informações anteriores que ainda importam. Responda só com o resumo.");
+    CFG.projectBrief=answer.trim().slice(0,5000);persistConfig();if($("briefText"))$("briefText").value=CFG.projectBrief;
+    if(showAlert)alert("Memória do projeto atualizada!");
+  }catch(e){if(showAlert)alert("Erro ao atualizar: "+e.message)}
+}
+function drawMemory(){
+  const items=CFG.memoryItems||[];
+  $("memoryPanel").innerHTML=`
+    <b>🧠 Memória viva do projeto</b><br><small>O resumo pode ser enviado às IAs junto com as mensagens. Edite quando quiser.</small>
+    <textarea id="briefText" rows="8">${escapeHTML(CFG.projectBrief||"")}</textarea>
+    <div class="row"><button class="primary" id="saveBrief">Salvar resumo</button><button id="updateBrief">🧠 Atualizar com IA</button></div>
+    <label class="checkline"><input type="checkbox" id="autoBrief" ${CFG.autoBrief===true?"checked":""}> Atualizar automaticamente depois de cada rodada (usa chamadas extras de API)</label>
+    <hr><b>📌 Informações permanentes do projeto</b>
+    <div class="panel"><input id="memoryTitle" placeholder="Título"><textarea id="memoryContent" rows="3" placeholder="Regras, nomes, personagens..."></textarea><button id="addMemory">Guardar informação</button></div>
+    <div id="memoryItems"></div>
+    <hr><b>💾 Backup</b><div class="row"><button id="downloadBackup">⬇️ Baixar backup</button><button id="exportChat">📄 Exportar conversa</button></div>
+    <textarea id="restoreText" rows="3" placeholder="Cole aqui o conteúdo de um backup JSON"></textarea><button id="restoreBackup">⬆️ Restaurar backup</button>`;
+  const box=$("memoryItems");box.replaceChildren();
+  items.forEach((item,index)=>{
+    const panel=document.createElement("div");panel.className="panel";
+    const title=document.createElement("b");title.textContent=item.title;
+    const content=document.createElement("div");content.textContent=item.content;
+    const del=document.createElement("button");del.textContent="🗑️ Apagar";del.onclick=()=>{CFG.memoryItems=items.filter((_,i)=>i!==index);persistConfig();drawMemory()};
+    panel.append(title,content,del);box.append(panel);
+  });
+  $("saveBrief").onclick=()=>{CFG.projectBrief=$("briefText").value;persistConfig();alert("Resumo salvo!")};
+  $("updateBrief").onclick=()=>updateBrief(true);
+  $("autoBrief").onchange=e=>{CFG.autoBrief=e.target.checked;persistConfig()};
+  $("addMemory").onclick=()=>{const title=$("memoryTitle").value.trim(),content=$("memoryContent").value.trim();if(!title||!content){alert("Preencha título e conteúdo.");return}(CFG.memoryItems=CFG.memoryItems||[]).push({id:"m"+Date.now(),title,kind:"existing",content});persistConfig();drawMemory()};
+  $("downloadBackup").onclick=downloadBackup;
+  $("exportChat").onclick=()=>downloadFile("conversa.txt",transcript(currentConversation()),"text/plain");
+  $("restoreBackup").onclick=restoreBackup;
+}
+function drawHelpers(){
+  const selected=CFG.enabledHelpers||["h1"];
+  $("helpersPanel").innerHTML="<small>Os ajudantes marcados orientam todas as IAs. Você pode editar, criar ou apagar ajudantes.</small><div id='helperList'></div><button id='addHelper'>➕ Novo ajudante</button>";
+  const list=$("helperList");list.replaceChildren();
+  helpers().forEach((h,index)=>{
+    const p=document.createElement("div");p.className="panel";
+    const label=document.createElement("label");label.className="checkline";
+    const check=document.createElement("input");check.type="checkbox";check.checked=selected.includes(h.id);
+    check.onchange=()=>{const a=(CFG.enabledHelpers||["h1"]).filter(x=>x!==h.id);if(check.checked)a.push(h.id);CFG.enabledHelpers=a;persistConfig()};
+    label.append(check,document.createTextNode(" Ativo"));
+    const name=document.createElement("input");name.value=h.name;name.onchange=()=>{helpers()[index].name=name.value;CFG.helpers=helpers().slice();persistConfig()};
+    const desc=document.createElement("textarea");desc.rows=3;desc.value=h.text;desc.onchange=()=>{helpers()[index].text=desc.value;CFG.helpers=helpers().slice();persistConfig()};
+    const del=document.createElement("button");del.textContent="🗑️ Apagar";del.onclick=()=>{CFG.helpers=helpers().filter((_,i)=>i!==index);CFG.enabledHelpers=(CFG.enabledHelpers||[]).filter(x=>x!==h.id);persistConfig();drawHelpers()};
+    p.append(label,name,desc,del);list.append(p);
+  });
+  $("addHelper").onclick=()=>{CFG.helpers=helpers().concat([{id:"helper_"+Date.now(),name:"Novo ajudante",text:""}]);persistConfig();drawHelpers()};
+}
+function drawSubagents(){
+  const list=$("subagentConfig");list.replaceChildren();
+  subagents().forEach((agent,index)=>{
+    const p=document.createElement("div");p.className="panel";
+    const label=document.createElement("label");label.className="checkline";
+    const check=document.createElement("input");check.type="checkbox";check.checked=agent.enabled!==false;
+    check.onchange=()=>{subagents()[index].enabled=check.checked;CFG.subagents=subagents().slice();persistConfig()};
+    label.append(check,document.createTextNode(" Ativo"));
+    const name=document.createElement("input");name.value=agent.name;name.placeholder="Nome do subagente";
+    name.onchange=()=>{subagents()[index].name=name.value;CFG.subagents=subagents().slice();persistConfig()};
+    const task=document.createElement("textarea");task.rows=2;task.value=agent.task;task.placeholder="Especialidade";
+    task.onchange=()=>{subagents()[index].task=task.value;CFG.subagents=subagents().slice();persistConfig()};
+    const select=document.createElement("select");
+    select.innerHTML='<option value="">IA automática</option>'+Object.keys(AI).map(k=>`<option value="${escapeHTML(k)}">${escapeHTML(AI[k].name)}</option>`).join("");
+    select.value=agent.ai||"";
+    select.onchange=()=>{subagents()[index].ai=select.value;CFG.subagents=subagents().slice();persistConfig()};
+    const del=document.createElement("button");del.textContent="🗑️ Remover";del.onclick=()=>{CFG.subagents=subagents().filter((_,i)=>i!==index);persistConfig();drawSubagents()};
+    p.append(label,name,task,select,del);list.append(p);
+  });
+  const add=document.createElement("button");add.textContent="➕ Adicionar subagente";
+  add.onclick=()=>{CFG.subagents=subagents().concat([{id:"s"+Date.now(),name:"Novo especialista",task:"",enabled:true,ai:""}]);persistConfig();drawSubagents()};
+  list.append(add);
+}
+function fillAISelects(){
+  const list=Object.keys(AI).map(k=>({value:k,label:AI[k].name}));
+  ["gameAI","devAI"].forEach(id=>{
+    const select=$(id),previous=select.value;
+    select.innerHTML=list.map(x=>`<option value="${escapeHTML(x.value)}">${escapeHTML(x.label)}</option>`).join("")||'<option value="">Nenhuma IA configurada</option>';
+    if(list.some(x=>x.value===previous))select.value=previous;
+  });
+}
+function drawConfig(){
+  $("configPanel").innerHTML=`
+    <div class="panel"><b>Objetivo do projeto</b><textarea id="goalText" rows="3">${escapeHTML(CFG.goal||"")}</textarea>
+    <b>Estilo das respostas</b><select id="responseStyle"><option value="short">Casual e curto</option><option value="detailed">Detalhado</option></select>
+    <b>IA coordenadora da memória</b><select id="coordinatorSelect"></select>
+    <label class="checkline"><input type="checkbox" id="geminiSearch" ${CFG.geminiSearch?"checked":""}> 🔎 Gemini pode usar pesquisa do Google (se o modelo/API permitir)</label></div>
+    <div class="panel"><b>🔐 Chaves de API</b>
+    <p class="muted">As chaves são mantidas apenas na memória desta página e não são gravadas no armazenamento local. Ao atualizar ou fechar a página, será necessário digitá-las novamente. Em um site público, chamadas feitas diretamente pelo navegador ainda podem expor a chave durante o uso; proteção real exige um servidor intermediário.</p>
+    <div id="aiConfigList"></div></div>
+    <div class="panel"><b>➕ Adicionar IA compatível com API OpenAI</b>
+    <input id="customName" placeholder="Nome da IA"><input id="customURL" placeholder="Endpoint HTTPS terminado em /chat/completions"><input id="customModel" placeholder="Nome do modelo"><button id="addCustomAI">Adicionar IA</button></div>
+    <button class="primary" id="saveConfig">Salvar configurações</button>`;
+  $("responseStyle").value=CFG.style||"short";
+  const coordinatorSelect=$("coordinatorSelect");
+  coordinatorSelect.innerHTML=Object.keys(AI).map(k=>`<option value="${escapeHTML(k)}">${escapeHTML(AI[k].name)}</option>`).join("");
+  coordinatorSelect.value=CFG.coordinator||"gemini";
+  const list=$("aiConfigList");list.replaceChildren();
+  Object.entries(AI).forEach(([key,info])=>{
+    const config=CFG[key]||{};
+    const p=document.createElement("div");p.className="panel";
+    const label=document.createElement("label");label.className="checkline";
+    const enabled=document.createElement("input");enabled.type="checkbox";enabled.checked=config.enabled!==false;
+    label.append(enabled,document.createTextNode(" Ativar "+info.name));
+    const model=document.createElement("input");model.placeholder="Modelo";model.value=config.model||info.model||"";
+    const keyInput=document.createElement("input");keyInput.type="password";keyInput.autocomplete="off";keyInput.placeholder="Chave de API (não será salva)";keyInput.value=config.key||"";
+    const status=document.createElement("small");status.textContent=config.key?"Chave presente nesta sessão":"Chave não informada";
+    keyInput.oninput=()=>{CFG[key]=CFG[key]||{};CFG[key].key=keyInput.value;status.textContent=keyInput.value?"Chave presente nesta sessão":"Chave não informada"};
+    enabled.onchange=()=>{CFG[key]=CFG[key]||{};CFG[key].enabled=enabled.checked};
+    model.onchange=()=>{CFG[key]=CFG[key]||{};CFG[key].model=model.value};
+    p.append(label,model,keyInput,status);list.append(p);
+  });
+  $("saveConfig").onclick=saveConfig;
+  $("addCustomAI").onclick=addCustomAI;
+}
+function saveConfig(){
+  CFG.goal=$("goalText").value.trim();CFG.style=$("responseStyle").value;CFG.coordinator=$("coordinatorSelect").value;CFG.geminiSearch=$("geminiSearch").checked;
+  persistConfig();buildAI();fillAISelects();alert("Configurações salvas. As chaves continuam apenas nesta sessão.");
+}
+function addCustomAI(){
+  const name=$("customName").value.trim(),url=$("customURL").value.trim(),model=$("customModel").value.trim();
+  if(!name||!url||!model){alert("Preencha nome, endpoint e modelo.");return}
+  if(!/^https:\/\/.+\/chat\/completions\/?$/i.test(url)){alert("Use um endpoint HTTPS que termine em /chat/completions.");return}
+  const id="custom_"+Date.now();
+  (CFG.custom=CFG.custom||[]).push({id,name,url,model});
+  CFG[id]={enabled:true,model,key:""};
+  AI[id]={name,url,model};
+  persistConfig();drawConfig();fillAISelects();
+}
+function saveConfigKeysFromInputs(){/* keys are captured immediately by each password input */ }
+function downloadFile(filename,content,type="application/octet-stream"){
+  const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+function downloadBackup(){
+  const backup={config:{goal:CFG.goal,style:CFG.style,projectBrief:CFG.projectBrief,memoryItems:CFG.memoryItems,helpers:CFG.helpers,enabledHelpers:CFG.enabledHelpers,subagents:CFG.subagents,custom:CFG.custom,coordinator:CFG.coordinator,geminiSearch:CFG.geminiSearch,autoBrief:CFG.autoBrief},conversations:CONV};
+  downloadFile("backup-chat-multi-ia-v6.json",JSON.stringify(backup,null,2),"application/json");
+}
+function restoreBackup(){
+  try{
+    const data=JSON.parse($("restoreText").value);
+    const config=data.config||data;
+    ["goal","style","projectBrief","memoryItems","helpers","enabledHelpers","subagents","custom","coordinator","geminiSearch","autoBrief"].forEach(k=>{if(config[k]!==undefined)CFG[k]=config[k]});
+    if(config.brief!==undefined)CFG.projectBrief=config.brief;
+    if(config.mem)CFG.memoryItems=config.mem.map((m,i)=>({id:m.id||("restored"+i),title:m.t||"Informação",kind:m.k||"existing",content:m.c||""}));
+    if(config.hon)CFG.enabledHelpers=config.hon;
+    if(Array.isArray(CFG.helpers))CFG.helpers=CFG.helpers.map(h=>({id:h.id||("h"+Math.random().toString(36).slice(2)),name:h.name||h.n||"Ajudante",text:h.text||h.t||""}));
+    if(Array.isArray(CFG.custom))CFG.custom=CFG.custom.map(c=>({id:c.id,name:c.name||c.n||"IA personalizada",model:c.model||c.m||"",url:c.url||c.u||""}));
+    if(data.conversations)CONV=data.conversations;else if(data.conv){const old=data.conv;CONV={list:(old.list||[]).map(c=>({id:c.id,title:c.title||"Conversa",messages:(c.messages||c.h||[]).map(m=>({who:m.who||"IA",text:m.text??m.txt??""}))})),current:old.current||old.cur||null};}
+    persistConfig();saveConversations();buildAI();renderChat();renderConversationList();drawMemory();alert("Backup restaurado. Chaves de API não são incluídas no backup.");
+  }catch(e){alert("Backup inválido: "+e.message)}
+}
+async function summarizeConversation(){
+  const key=coordinator();const c=currentConversation();
+  if(!key){alert("Configure uma IA com chave.");return}
+  if(!c.messages.length){alert("Converse um pouco antes.");return}
+  const body=addMessage(AI[key].name+" · Resumo","Resumindo...");
+  try{const answer=await callAI(key,systemPrompt(key),"Conversa:\n\n"+transcript(c)+"\n\nEntregue um resumo final em tópicos curtos, com decisões e próximos passos.");body.textContent=answer;c.messages.push({who:AI[key].name+" · Resumo",text:answer});saveConversations()}
+  catch(e){body.textContent="Erro: "+e.message;body.parentElement.classList.add("error")}
+}
+async function copyConversation(){
+  const text=transcript();if(!text){alert("Esta conversa está vazia.");return}
+  try{await navigator.clipboard.writeText(text);alert("Conversa copiada!")}catch{prompt("Copie o texto:",text)}
+}
+function clearConversation(){if(confirm("Limpar as mensagens desta conversa?")){currentConversation().messages=[];saveConversations();renderChat()}}
+function renderInFrame(frame,code){
+  frame.removeAttribute("src");frame.setAttribute("sandbox","allow-scripts");frame.srcdoc=String(code||"");
+}
+function fullscreen(frame){
+  const exit=$("exitFullscreen");
+  const close=()=>{try{if(document.fullscreenElement)document.exitFullscreen()}catch{};frame.classList.remove("fullscreen");exit.style.display="none"};
+  frame.classList.add("fullscreen");frame.style.position="fixed";frame.style.inset="0";frame.style.width="100vw";frame.style.height="100dvh";frame.style.zIndex="99";
+  exit.style.display="block";exit.onclick=()=>{frame.style.position="";frame.style.inset="";frame.style.width="";frame.style.height="";frame.style.zIndex="";close()};
+  try{const promise=frame.requestFullscreen?.();if(promise?.catch)promise.catch(()=>{})}catch{}
+  document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement){frame.style.position="";frame.style.inset="";frame.style.width="";frame.style.height="";frame.style.zIndex="";close()}},{once:true});
+}
+function gameSystemPrompt(){
+  return "Você é um desenvolvedor experiente de jogos web. Entregue UM arquivo HTML completo, com CSS e JavaScript embutidos. O jogo deve funcionar em celular, adaptar-se à tela, ter controles por toque quando necessário e não depender de arquivos locais externos. Para um jogo 3D, pode carregar Three.js r128 por CDN: https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js. Use requestAnimationFrame, delta time para movimentos, limites de mapa, tratamento de resize e código organizado. Responda somente com o HTML completo dentro de um bloco ```html.";
+}
+async function createOrImproveGame(improve){
+  const key=$("gameAI").value,task=$("gameTask").value.trim(),old=$("gameCode").value.trim();
+  if(!key||!activeAIs().includes(key)){alert("Configure uma IA ativa com chave.");return}
+  if(!task){alert("Descreva o jogo ou a mudança.");return}
+  if(improve&&!old){alert("Não existe código para melhorar. Primeiro crie ou cole um jogo.");return}
+  $("createGame").disabled=$("improveGame").disabled=true;$("gameStatus").textContent=improve?"Melhorando o jogo...":"Criando o jogo...";
+  try{
+    const prompt=improve?"Código atual completo:\n"+old+"\n\nFaça estas mudanças sem remover recursos que já funcionam: "+task:"Crie este jogo: "+task;
+    const answer=await callAI(key,gameSystemPrompt(),prompt);
+    const code=extractCode(answer);
+    if(!code||code.length<100)throw new Error("A resposta parece incompleta. Tente novamente com um pedido mais específico.");
+    $("gameCode").value=code;renderInFrame($("gameFrame"),code);$("gameStatus").textContent="Código recebido ("+code.length+" caracteres). Teste a prévia e procure erros.";
+  }catch(e){$("gameStatus").textContent="Erro: "+e.message}
+  finally{$("createGame").disabled=$("improveGame").disabled=false}
+}
+function devSystem(mode){
+  if(mode==="gd")return "Você é especialista em Godot 4 e GDScript. Entregue um script completo e compatível com Godot 4, sem sintaxe de Godot 3. Explique em até 3 linhas em qual nó anexar e quais nós/ações precisam existir. Coloque o script em um bloco ```gdscript.";
+  if(mode==="fix")return "Você é revisor de código. Identifique problemas reais, corrija-os e entregue a versão completa do código, sem omitir partes. Preserve recursos existentes. Coloque o código em um bloco apropriado.";
+  return gameSystemPrompt();
+}
+async function generateDev(){
+  const key=$("devAI").value,mode=$("devMode").value,task=$("devTask").value.trim(),old=$("devCode").value.trim();
+  if(!key||!activeAIs().includes(key)){alert("Configure uma IA ativa com chave.");return}
+  if(!task){alert("Descreva o que deseja criar ou corrigir.");return}
+  if((mode==="fix")&&!old){alert("Cole o código que deseja corrigir.");return}
+  $("generateDev").disabled=true;$("devStatus").textContent="Trabalhando...";
+  try{
+    const prompt=(mode==="fix"?"Código atual:\n"+old+"\n\nPedido de correção: ":old&&$("devMode").value!=="gd"?"Código atual (preserve o que funciona):\n"+old+"\n\nPedido: ":"Pedido: ")+task;
+    const answer=await callAI(key,devSystem(mode),prompt);
+    const code=extractCode(answer);
+    if(!code)throw new Error("A IA retornou uma resposta vazia.");
+    $("devCode").value=code;
+    $("devStatus").textContent=mode==="gd"?"Script gerado. Leia as instruções da IA e use o arquivo no Godot 4.":"Código gerado. Teste antes de publicar.";
+    if(mode==="html")renderInFrame($("devFrame"),code);
+  }catch(e){$("devStatus").textContent="Erro: "+e.message}
+  finally{$("generateDev").disabled=false}
+}
+async function reviewDev(){
+  const old=$("devCode").value.trim();if(!old){alert("Gere ou cole um código primeiro.");return}
+  const list=activeAIs(),primary=$("devAI").value,key=list.find(x=>x!==primary)||primary;
+  if(!key){alert("Configure pelo menos uma IA ativa.");return}
+  $("devStatus").textContent="Revisando código...";
+  try{
+    const answer=await callAI(key,"Você é um testador e revisor cuidadoso. Procure bugs, falhas de lógica, problemas de segurança e incompatibilidades. Se houver correções, entregue o código completo em um bloco de código.","Revise este código. Primeiro liste brevemente os problemas importantes e depois entregue a versão corrigida completa, se necessário:\n\n"+old);
+    const code=extractCode(answer);
+    if(code.length>100&&(/```/.test(answer)||answer.trim().startsWith("<!DOCTYPE")||answer.trim().startsWith("<html")||$("devMode").value==="gd"))$("devCode").value=code;
+    $("devStatus").textContent=answer.slice(0,900);
+  }catch(e){$("devStatus").textContent="Erro: "+e.message}
+}
+function downloadDev(){
+  const code=$("devCode").value;if(!code){alert("Não há código para baixar.");return}
+  const mode=$("devMode").value;downloadFile(mode==="gd"?"script.gd":mode==="html"?"jogo.html":"codigo-corrigido.txt",code,"text/plain");
+}
+async function runSubagentTeam(){
+  const task=$("subTask").value.trim(),active=activeAIs(),coord=coordinator();
+  const agents=subagents().filter(a=>a.enabled!==false&&a.task.trim());
+  if(!task){alert("Escreva uma tarefa para a equipe.");return}
+  if(!coord||!active.length){alert("Configure pelo menos uma IA com chave.");return}
+  if(!agents.length){alert("Ative pelo menos um subagente.");return}
+  const results=$("subResults");results.replaceChildren();LAST_SUB_RESULT="";
+  $("runSubagents").disabled=true;$("subStatus").textContent="Coordenador planejando...";
+  const addResult=(name,text,error=false)=>{const p=document.createElement("div");p.className="message"+(error?" error":"");const b=document.createElement("b");b.textContent=name;const body=document.createElement("div");body.textContent=text;p.append(b,body);results.append(p);return body};
+  try{
+    let planText="";
+    try{planText=await callAI(coord,systemPrompt(coord),"Divida esta tarefa entre os especialistas disponíveis. Não invente especialistas. Dê uma instrução específica a cada um.\nTarefa: "+task+"\nEspecialistas:\n"+agents.map(a=>a.name+": "+a.task).join("\n"))}catch{}
+    $("subStatus").textContent="Especialistas trabalhando em paralelo...";
+    const work=await Promise.all(agents.map(async(agent,index)=>{
+      const key=active.includes(agent.ai)?agent.ai:active[index%active.length];
+      try{
+        const answer=await callAI(key,systemPrompt(key)+"\nVocê é o subagente "+agent.name+". Sua especialidade: "+agent.task+" Seja objetivo e trabalhe somente na sua parte.", "Tarefa geral: "+task+"\nPlano do coordenador:\n"+planText+"\n\nFaça sua contribuição. Se for código, entregue sua parte de forma clara.");
+        addResult(agent.name+" · "+AI[key].name,answer);return agent.name+":\n"+answer;
+      }catch(e){addResult(agent.name,"Erro: "+e.message,true);return ""}
+    }));
+    const valid=work.filter(Boolean);if(!valid.length)throw new Error("Nenhum subagente conseguiu responder.");
+    $("subStatus").textContent="Coordenador reunindo e revisando as contribuições...";
+    LAST_SUB_RESULT=await callAI(coord,systemPrompt(coord),"Você é o coordenador. Reúna as contribuições, resolva conflitos e entregue um resultado final organizado. Se a tarefa pedir código, entregue UM arquivo/código completo, não fragmentos.\nTarefa: "+task+"\nPlano:\n"+planText+"\n\nContribuições:\n"+valid.join("\n\n"));
+    addResult(AI[coord].name+" · Resultado final",LAST_SUB_RESULT);
+    $("subStatus").textContent="Equipe terminou. Revise o resultado antes de usar.";
+  }catch(e){$("subStatus").textContent="Erro: "+e.message}
+  finally{$("runSubagents").disabled=false}
+}
+function saveSubagentResult(){
+  if(!LAST_SUB_RESULT){alert("Execute a equipe antes de guardar o resultado.");return}
+  (CFG.memoryItems=CFG.memoryItems||[]).push({id:"mem"+Date.now(),title:"Subagentes: "+$("subTask").value.trim().slice(0,45),kind:"existing",content:LAST_SUB_RESULT});
+  persistConfig();alert("Resultado guardado na memória!");
+}
+
+$("drawerToggle").onclick=()=>{$("drawer").style.display=$("drawer").style.display==="flex"?"none":"flex";renderConversationList()};
+$("newChat").onclick=$("drawerNew").onclick=newConversation;
+$("summaryBtn").onclick=summarizeConversation;
+$("copyBtn").onclick=copyConversation;
+$("clearBtn").onclick=clearConversation;
+$("sendBtn").onclick=sendMessage;
+$("messageInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}});
+$("tabs").addEventListener("click",e=>{const button=e.target.closest("button[data-tab]");if(button)showTab(button.dataset.tab)});
+$("runSubagents").onclick=runSubagentTeam;
+$("saveSubResult").onclick=saveSubagentResult;
+$("createGame").onclick=()=>createOrImproveGame(false);
+$("improveGame").onclick=()=>createOrImproveGame(true);
+$("runGame").onclick=()=>renderInFrame($("gameFrame"),$("gameCode").value);
+$("fullGame").onclick=()=>fullscreen($("gameFrame"));
+$("sendGameToDev").onclick=()=>{$("devCode").value=$("gameCode").value;$("devTask").value=$("gameTask").value;showTab("dev")};
+$("generateDev").onclick=generateDev;
+$("reviewDev").onclick=reviewDev;
+$("runDev").onclick=()=>{if($("devMode").value==="gd"){alert("GDScript não roda no navegador. Baixe o arquivo e abra no Godot 4.");return}renderInFrame($("devFrame"),$("devCode").value)};
+$("fullDev").onclick=()=>fullscreen($("devFrame"));
+$("downloadDev").onclick=downloadDev;
+$("copyDev").onclick=async()=>{const text=$("devCode").value;if(!text)return;try{await navigator.clipboard.writeText(text);alert("Código copiado!")}catch{prompt("Copie o código:",text)}};
+
+buildAI();
+persistConfig();
+saveConversations();
+try { localStorage.removeItem("v6conv"); } catch {}
+if(!Array.isArray(CFG.memoryItems))CFG.memoryItems=[];
+if(!Array.isArray(CFG.custom))CFG.custom=[];
+if(!Array.isArray(CFG.subagents))CFG.subagents=DEFAULT_SUBAGENTS;
+renderChat();renderConversationList();fillAISelects();
+if(!activeAIs().length)showTab("cfg");
+</script>
+</body>
 </html>
+
